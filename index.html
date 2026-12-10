@@ -57,6 +57,9 @@
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   .grid3{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   .grid3 .full{grid-column:span 2}
+  .glegend{margin-top:9px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.08);
+    font-size:9.5px;line-height:1.75;color:rgba(206,224,212,.55)}
+  .glegend b{color:rgba(240,214,150,.9);font-weight:500;margin-right:5px}
   .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:8px;justify-items:center}
   .pad .btn{width:100%;height:24px;padding:0}
   .pad .spacer{visibility:hidden}
@@ -182,6 +185,13 @@
       <button class="btn" data-dir="down" type="button">▼</button>
       <span class="spacer"></span>
     </div>
+    <div class="glegend">
+      <div><b>✋ 张开手掌</b>散成满天星</div>
+      <div><b>✊ 握拳</b>聚合成树</div>
+      <div><b>✌️ 比 V</b>换一套配色</div>
+      <div><b>☝️ 食指朝上</b>切成照片</div>
+      <div><b>👋 手掌移动</b>转动视角</div>
+    </div>
   </section>
 
   <section>
@@ -195,7 +205,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v17.9</div>
+  <div class="panelfoot">粒子圣诞树 v18.0</div>
 </aside>
 
 <div class="topright">
@@ -212,7 +222,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v17.9</span>
+  <span class="ver">v18.0</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -244,14 +254,32 @@
   var density = 1, dustLevel = 0.6;
   var spinSpeed = 0.3;
 
-  var GOLD = [238, 178, 66], GREEN = [74, 112, 58], RED = [186, 52, 40], WHITE = [255, 248, 226];
+  var PALETTES = [
+    { name: '经典金绿', gold: [238, 178, 66], green: [74, 112, 58], red: [186, 52, 40], white: [255, 248, 226] },
+    { name: '粉色雪', gold: [247, 168, 190], green: [206, 116, 148], red: [232, 84, 118], white: [255, 242, 246] },
+    { name: '冰蓝', gold: [148, 208, 240], green: [76, 138, 190], red: [255, 255, 255], white: [236, 248, 255] },
+    { name: '糖果红', gold: [244, 196, 120], green: [188, 48, 58], red: [255, 255, 255], white: [255, 238, 238] }
+  ];
+  var themeIdx = 0;
 
   function pickColor() {
+    var pal = PALETTES[themeIdx];
     var r = Math.random();
-    if (r < 0.64) return GOLD.slice();
-    if (r < 0.87) return GREEN.slice();
-    if (r < 0.95) return RED.slice();
-    return WHITE.slice();
+    if (r < 0.64) return pal.gold.slice();
+    if (r < 0.87) return pal.green.slice();
+    if (r < 0.95) return pal.red.slice();
+    return pal.white.slice();
+  }
+
+  function cycleTheme() {
+    themeIdx = (themeIdx + 1) % PALETTES.length;
+    var pal = PALETTES[themeIdx];
+    for (var i = 0; i < P.length; i++) {
+      var q = P[i], r = Math.random(), c;
+      if (r < 0.64) c = pal.gold; else if (r < 0.87) c = pal.green; else if (r < 0.95) c = pal.red; else c = pal.white;
+      q.tr = c[0]; q.tg = c[1]; q.tb = c[2];
+    }
+    toast('配色切换 · ' + pal.name);
   }
 
   function buildParticles() {
@@ -958,11 +986,12 @@
     musicInput.value = '';
   });
 
-  musicBtn.addEventListener('click', function () {
+  function toggleMusic() {
     if (!musicReady) { musicInput.click(); return; }
     if (musicEl.paused) { musicEl.play(); musicBtn.classList.add('on'); musicBtn.textContent = '⏸ 暂停音乐'; }
     else { musicEl.pause(); musicBtn.classList.remove('on'); musicBtn.textContent = '♪ 上传音乐'; }
-  });
+  }
+  musicBtn.addEventListener('click', toggleMusic);
 
   document.getElementById('volume').addEventListener('input', function () {
     musicEl.volume = this.value / 100;
@@ -1044,20 +1073,77 @@
     }
     var v = document.getElementById('cam');
     if (v) v.srcObject = null;
+    MP.cand = ''; MP.hand = null;
     setGestureUI('idle', '摄像头未开启 · 点这里', '启用手势');
+  }
+
+  var GESTURES = {
+    Open_Palm:   { label: '张开手掌', act: 'burst', tip: '散成满天星' },
+    Closed_Fist: { label: '握拳',     act: 'tree',  tip: '聚合成树' },
+    Victory:     { label: '比 V',     act: 'theme', tip: '换一套配色' },
+    Pointing_Up: { label: '食指朝上', act: 'photo', tip: '切换成照片' },
+    Thumb_Up:    { label: '点赞',     act: 'music', tip: '开 / 关音乐' }
+  };
+
+  function doGesture(name) {
+    var g = GESTURES[name];
+    if (!g) return false;
+    if (g.act === 'burst') setMode('burst');
+    else if (g.act === 'tree') setMode('tree');
+    else if (g.act === 'theme') cycleTheme();
+    else if (g.act === 'photo') setMode('photo');
+    else if (g.act === 'music') toggleMusic();
+    gTip.textContent = g.label + ' · ' + g.tip;
+    return true;
+  }
+
+  var MP = { ready: false, loading: false, rec: null, lastRun: 0, cand: '', candAt: 0, firedAt: 0, hand: null };
+  window.__MP = MP;
+
+  function loadGestureModel(delegate) {
+    return import('./mp/vision_bundle.js').then(function (V) {
+      return V.FilesetResolver.forVisionTasks('./mp/wasm').then(function (fs) {
+        return V.GestureRecognizer.createFromOptions(fs, {
+          baseOptions: { modelAssetPath: './models/gesture_recognizer.task', delegate: delegate || 'GPU' },
+          runningMode: 'VIDEO',
+          numHands: 1
+        });
+      });
+    });
+  }
+
+  function ensureModel() {
+    if (MP.ready || MP.loading) return Promise.resolve(MP.ready);
+    MP.loading = true;
+    setGestureUI('asking', '正在加载手势模型…', '加载中');
+    return loadGestureModel('GPU')
+      .catch(function () { return loadGestureModel('CPU'); })
+      .then(function (rec) {
+        MP.rec = rec; MP.ready = true; MP.loading = false;
+        return true;
+      })
+      .catch(function () { MP.loading = false; return false; });
   }
 
   function attachStream(stream) {
     var video = document.getElementById('cam');
     camState.stream = stream;
-    camState.prev = null;
     video.srcObject = stream;
     var pr = video.play();
     if (pr && pr.catch) pr.catch(function () {});
     camState.on = true;
-    setGestureUI('on', '系统在线 · 挥手试试', '关闭手势');
-    toast('手势已开启 · 手掌在镜头前左右移动');
-    requestAnimationFrame(camLoop);
+    setGestureUI('on', '摄像头已开 · 正在准备识别', '关闭手势');
+    ensureModel().then(function (ok) {
+      if (!camState.on) return;
+      if (ok) {
+        setGestureUI('on', '手势就绪 · 张开手掌试试', '关闭手势');
+        toast('手势已就绪：张开手掌散开、握拳聚合、比 V 换色');
+      } else {
+        setGestureUI('err', '手势模型没加载成功，仍可拖动旋转', '重试');
+        toast('模型加载失败，先用手指拖动吧');
+      }
+    });
+    requestAnimationFrame(gestureLoop);
   }
 
   function startGesture() {
@@ -1066,74 +1152,79 @@
 
     setGestureUI('asking', '正在请求摄像头…', '请稍候');
 
-    if (!window.isSecureContext) {
-      gestureFail('当前不是 https，摄像头被浏览器禁用');
-      return;
-    }
+    if (!window.isSecureContext) { gestureFail('当前不是 https，摄像头被浏览器禁用'); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      gestureFail('这个浏览器不支持摄像头，换系统浏览器打开');
-      return;
+      gestureFail('这个浏览器不支持摄像头，换系统浏览器打开'); return;
     }
 
     var md = navigator.mediaDevices;
-    md.getUserMedia({ video: { width: 320, height: 240, facingMode: 'user' }, audio: false })
-      .catch(function () {
-        return md.getUserMedia({ video: true, audio: false });
-      })
+    md.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false })
+      .catch(function () { return md.getUserMedia({ video: true, audio: false }); })
       .then(attachStream)
       .catch(function (err) {
         var n = (err && err.name) || '';
-        if (n === 'NotAllowedError' || n === 'SecurityError') {
-          gestureFail('摄像头被拒绝：请允许权限后重试');
-        } else if (n === 'NotFoundError' || n === 'OverconstrainedError') {
-          gestureFail('没找到可用的摄像头');
-        } else if (n === 'NotReadableError') {
-          gestureFail('摄像头被其他程序占用，关掉它再试');
-        } else {
-          gestureFail('摄像头打不开' + (n ? '（' + n + '）' : ''));
-        }
+        if (n === 'NotAllowedError' || n === 'SecurityError') gestureFail('摄像头被拒绝：请允许权限后重试');
+        else if (n === 'NotFoundError' || n === 'OverconstrainedError') gestureFail('没找到可用的摄像头');
+        else if (n === 'NotReadableError') gestureFail('摄像头被其他程序占用，关掉它再试');
+        else gestureFail('摄像头打不开' + (n ? '（' + n + '）' : ''));
       });
   }
 
-  function camLoop(ts) {
-    if (!camState.on) return;
-    requestAnimationFrame(camLoop);
-    if (ts - camState.last < 55) return;
-    camState.last = ts;
+  function classifyHand(lm) {
+    var w = lm[0], ref = Math.hypot(lm[9].x - w.x, lm[9].y - w.y) || 0.1;
+    function ext(tip, pip) {
+      var dt = Math.hypot(lm[tip].x - w.x, lm[tip].y - w.y);
+      var dp = Math.hypot(lm[pip].x - w.x, lm[pip].y - w.y);
+      return dt > dp * 1.1;
+    }
+    var idx = ext(8, 6), mid = ext(12, 10), ring = ext(16, 14), pink = ext(20, 18);
+    var n = (idx ? 1 : 0) + (mid ? 1 : 0) + (ring ? 1 : 0) + (pink ? 1 : 0);
+    if (idx && mid && !ring && !pink) return 'Victory';
+    if (idx && !mid && !ring && !pink) return 'Pointing_Up';
+    if (n >= 4) return 'Open_Palm';
+    if (n === 0) return 'Closed_Fist';
+    if (n >= 3 && !(idx && mid)) return 'Open_Palm';
+    return null;
+  }
 
+  function gestureLoop(ts) {
+    if (!camState.on) return;
+    requestAnimationFrame(gestureLoop);
     var video = document.getElementById('cam');
     if (!video.videoWidth) return;
+    if (ts - MP.lastRun < 70) return;
+    MP.lastRun = ts;
 
-    if (!camState.cvs) {
-      camState.cvs = document.createElement('canvas');
-      camState.cvs.width = 64; camState.cvs.height = 48;
-      camState.ctx = camState.cvs.getContext('2d', { willReadFrequently: true });
-    }
-    var w = 64, h = 48, c2 = camState.ctx;
-    c2.drawImage(video, 0, 0, w, h);
-    var d;
-    try { d = c2.getImageData(0, 0, w, h).data; } catch (err) { return; }
+    if (!MP.ready) return;
 
-    if (!camState.gray) camState.gray = new Float32Array(w * h);
-    var gray = camState.gray, prev = camState.prev;
-    var sum = 0, sx = 0, sy = 0, n = 0;
-    for (var p = 0; p < w * h; p++) {
-      var i4 = p * 4;
-      var v = d[i4] * 0.3 + d[i4 + 1] * 0.59 + d[i4 + 2] * 0.11;
-      if (prev) {
-        var df = v - prev[p];
-        if (df < 0) df = -df;
-        if (df > 15) { sum += df; sx += p % w; sy += (p / w) | 0; n++; }
+    var res;
+    try { res = MP.rec.recognizeForVideo(video, ts); } catch (e) { return; }
+
+    var lm = res.landmarks && res.landmarks[0];
+    if (lm && lm[9]) {
+      var hx = 1 - lm[9].x;
+      if (MP.hand) {
+        S.rotY += (hx - MP.hand.x) * 2.4;
+        S.rotX = clamp(S.rotX - (lm[9].y - MP.hand.y) * 1.4, -0.6, 0.45);
       }
-      gray[p] = v;
+      MP.hand = { x: hx, y: lm[9].y };
+    } else {
+      MP.hand = null;
     }
-    camState.prev = Float32Array.from(gray);
 
-    if (n > 24 && sum / n > 16) {
-      var mx = 1 - (sx / n / w);
-      var my = sy / n / h;
-      S.rotY += (mx - 0.5) * 0.1;
-      S.rotX = clamp(S.rotX + (my - 0.5) * 0.035, -0.6, 0.45);
+    var name = lm ? classifyHand(lm) : null;
+    if (!name) {
+      var g = res.gestures && res.gestures[0] && res.gestures[0][0];
+      if (g && g.categoryName && g.categoryName !== 'None' && g.score > 0.5) name = g.categoryName;
+    }
+    if (name && GESTURES[name]) {
+      if (name !== MP.cand) { MP.cand = name; MP.candAt = ts; }
+      else if (ts - MP.candAt > 320 && ts - MP.firedAt > 1200) {
+        if (doGesture(name)) MP.firedAt = ts;
+      }
+    } else {
+      MP.cand = '';
+      MP.candAt = ts;
     }
   }
 
