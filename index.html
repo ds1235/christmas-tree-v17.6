@@ -78,9 +78,12 @@
     background:rgba(8,14,11,.7);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
     display:flex;align-items:flex-end;justify-content:flex-end;padding:7px}
   .gesture video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
-    transform:scaleX(-1);opacity:0;transition:opacity .3s}
+    transform:scaleX(-1);opacity:0;transition:opacity .3s;pointer-events:none;z-index:0}
   .gesture.on video{opacity:.85}
-  .gesture .tip{position:absolute;left:8px;top:7px;font-size:10px;color:rgba(226,240,229,.45)}
+  .gesture{cursor:pointer}
+  .gesture .tip{position:absolute;left:8px;top:7px;font-size:10px;color:rgba(226,240,229,.45);
+    pointer-events:none;z-index:2}
+  .gesture .btn{position:relative;z-index:3;height:28px;padding:0 12px}
   .gesture.on .tip{color:#ffe6b0}
 
   /* ---------- 提示 ---------- */
@@ -104,9 +107,9 @@
     .topright .btn{font-size:10px;padding:0 8px;height:24px}
     .side{right:10px;top:38%}
     .side .btn{width:30px;height:34px}
-    .gesture{width:132px;height:88px;right:10px;bottom:10px}
+    .gesture{width:140px;height:92px;right:10px;bottom:10px}
     .toast{bottom:auto;top:58px;font-size:11px;padding:7px 13px}
-    .gesture .btn{height:22px;font-size:10px;padding:0 7px}
+    .gesture .btn{height:28px;font-size:10.5px;padding:0 10px}
   }
 </style>
 </head>
@@ -317,7 +320,7 @@
     return true;
   }
 
-  function setMode(m) {
+  function setMode(m, silent) {
     if (m === 'photo' && !photoPoints) { toast('先上传一张照片，再切换'); return; }
     mode = m;
     document.getElementById('modeTree').classList.toggle('on', m === 'tree');
@@ -332,7 +335,7 @@
         p.shape = Math.random() < 0.34 ? 1 : 0;
       }
     }
-    toast(m === 'tree' ? '聚合中 · 回到圣诞树' : (m === 'burst' ? '散开中' : '切换图片 · 粒子成像'));
+    if (!silent) toast(m === 'tree' ? '聚合中 · 回到圣诞树' : (m === 'burst' ? '散开中' : '切换图片 · 粒子成像'));
   }
 
   /* ================= 环境 ================= */
@@ -932,9 +935,12 @@
     }
   }
 
-  document.getElementById('gestureBtn').addEventListener('click', function () {
+  function toggleGesture() {
     if (camState.on) stopGesture(); else startGesture();
-  });
+  }
+  var gBox = document.getElementById('gestureBox');
+  gBox.addEventListener('click', toggleGesture);
+  gBox.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
 
   /* ================= 快捷键 ================= */
   window.addEventListener('keydown', function (e) {
@@ -949,7 +955,7 @@
   window.addEventListener('resize', resize);
   resize();
   buildParticles();
-  setMode('tree');
+  setMode('tree', true);
   document.getElementById('modeTree').classList.add('on');
   requestAnimationFrame(function (t) { last = t; frame(t); });
 })();
