@@ -73,7 +73,7 @@
     background:rgba(10,17,14,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 
   /* ---------- 右下手势 ---------- */
-  .gesture{position:fixed;right:14px;bottom:14px;width:196px;height:116px;z-index:8;
+  .gesture{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));width:196px;height:116px;z-index:8;
     border-radius:10px;border:1px solid rgba(255,255,255,.12);overflow:hidden;
     background:rgba(8,14,11,.7);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
     display:flex;align-items:flex-end;justify-content:flex-end;padding:7px}
@@ -85,6 +85,14 @@
     pointer-events:none;z-index:2}
   .gesture .btn{position:relative;z-index:3;height:28px;padding:0 12px}
   .gesture.on .tip{color:#ffe6b0}
+  .gesture.asking{border-color:rgba(216,178,92,.65);animation:gsPulse 1.1s infinite}
+  .gesture.err{border-color:rgba(240,110,90,.7)}
+  .gesture:active{transform:scale(.985)}
+  @keyframes gsPulse{0%,100%{box-shadow:0 0 0 0 rgba(216,178,92,.3)}50%{box-shadow:0 0 0 7px rgba(216,178,92,0)}}
+  .ver{position:absolute;left:8px;bottom:6px;font-size:9px;letter-spacing:.08em;
+    color:rgba(226,240,229,.24);z-index:2;pointer-events:none}
+  .panelfoot{margin-top:12px;padding-top:8px;border-top:1px solid rgba(255,255,255,.06);
+    font-size:9.5px;color:rgba(200,220,210,.3);text-align:center;letter-spacing:.06em}
 
   /* ---------- 提示 ---------- */
   .toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,10px);z-index:20;
@@ -107,7 +115,7 @@
     .topright .btn{font-size:10px;padding:0 8px;height:24px}
     .side{right:10px;top:38%}
     .side .btn{width:30px;height:34px}
-    .gesture{width:140px;height:92px;right:10px;bottom:10px}
+    .gesture{width:140px;height:92px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom))}
     .toast{bottom:auto;top:58px;font-size:11px;padding:7px 13px}
     .gesture .btn{height:28px;font-size:10.5px;padding:0 10px}
   }
@@ -183,8 +191,10 @@
       <button class="btn" id="managePhoto" type="button">▣ 管理图片</button>
       <button class="btn" id="uploadMusic" type="button">♪ 上传音乐</button>
       <button class="btn" id="resetAll" type="button">⟲ 一键重置</button>
+      <button class="btn" id="gestureAlt" type="button" style="grid-column:span 2">◎ 开启 / 关闭手势</button>
     </div>
   </section>
+  <div class="panelfoot">粒子圣诞树 v17.8</div>
 </aside>
 
 <div class="topright">
@@ -200,7 +210,8 @@
 
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
-  <span class="tip" id="gestureTip">摄像头未开启</span>
+  <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
+  <span class="ver">v17.8</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -859,6 +870,29 @@
 
   /* ================= 摄像头手势 ================= */
   var camState = { on: false, stream: null, prev: null, gray: null, cvs: null, ctx: null, last: 0 };
+  var gBox = document.getElementById('gestureBox');
+  var gTip = document.getElementById('gestureTip');
+  var gBtn = document.getElementById('gestureBtn');
+  var gAlt = document.getElementById('gestureAlt');
+  var gStatus = 'idle';
+
+  function setGestureUI(state, tip, label) {
+    gStatus = state;
+    gBox.classList.toggle('on', state === 'on');
+    gBox.classList.toggle('asking', state === 'asking');
+    gBox.classList.toggle('err', state === 'error');
+    if (tip) gTip.textContent = tip;
+    if (label) gBtn.textContent = label;
+    gAlt.textContent = state === 'on' ? '◎ 关闭手势' : '◎ 开启 / 关闭手势';
+  }
+
+  function gestureFail(msg) {
+    setGestureUI('error', msg, '重试');
+    toast(msg);
+    setTimeout(function () {
+      if (gStatus === 'error') setGestureUI('idle', '摄像头未开启 · 点这里', '启用手势');
+    }, 4200);
+  }
 
   function stopGesture() {
     camState.on = false;
@@ -866,31 +900,57 @@
       camState.stream.getTracks().forEach(function (tr) { tr.stop(); });
       camState.stream = null;
     }
-    document.getElementById('gestureBox').classList.remove('on');
-    document.getElementById('gestureTip').textContent = '摄像头未开启';
-    document.getElementById('gestureBtn').textContent = '启用手势';
+    var v = document.getElementById('cam');
+    if (v) v.srcObject = null;
+    setGestureUI('idle', '摄像头未开启 · 点这里', '启用手势');
+  }
+
+  function attachStream(stream) {
+    var video = document.getElementById('cam');
+    camState.stream = stream;
+    camState.prev = null;
+    video.srcObject = stream;
+    var pr = video.play();
+    if (pr && pr.catch) pr.catch(function () {});
+    camState.on = true;
+    setGestureUI('on', '系统在线 · 挥手试试', '关闭手势');
+    toast('手势已开启 · 手掌在镜头前左右移动');
+    requestAnimationFrame(camLoop);
   }
 
   function startGesture() {
-    var video = document.getElementById('cam');
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      toast('这个浏览器不支持摄像头'); return;
+    if (gStatus === 'asking') return;
+    if (gStatus === 'on') { stopGesture(); return; }
+
+    setGestureUI('asking', '正在请求摄像头…', '请稍候');
+
+    if (!window.isSecureContext) {
+      gestureFail('当前不是 https，摄像头被浏览器禁用');
+      return;
     }
-    navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240, facingMode: 'user' }, audio: false })
-      .then(function (stream) {
-        camState.stream = stream;
-        video.srcObject = stream;
-        var pr = video.play();
-        if (pr && pr.catch) pr.catch(function () {});
-        camState.on = true;
-        camState.prev = null;
-        document.getElementById('gestureBox').classList.add('on');
-        document.getElementById('gestureTip').textContent = '系统在线';
-        document.getElementById('gestureBtn').textContent = '关闭手势';
-        toast('手势已开启 · 移动手掌转动圣诞树');
-        requestAnimationFrame(camLoop);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      gestureFail('这个浏览器不支持摄像头，换系统浏览器打开');
+      return;
+    }
+
+    var md = navigator.mediaDevices;
+    md.getUserMedia({ video: { width: 320, height: 240, facingMode: 'user' }, audio: false })
+      .catch(function () {
+        return md.getUserMedia({ video: true, audio: false });
       })
-      .catch(function () { toast('摄像头打不开，检查权限或用 https 打开'); });
+      .then(attachStream)
+      .catch(function (err) {
+        var n = (err && err.name) || '';
+        if (n === 'NotAllowedError' || n === 'SecurityError') {
+          gestureFail('摄像头被拒绝：请允许权限后重试');
+        } else if (n === 'NotFoundError' || n === 'OverconstrainedError') {
+          gestureFail('没找到可用的摄像头');
+        } else if (n === 'NotReadableError') {
+          gestureFail('摄像头被其他程序占用，关掉它再试');
+        } else {
+          gestureFail('摄像头打不开' + (n ? '（' + n + '）' : ''));
+        }
+      });
   }
 
   function camLoop(ts) {
@@ -935,12 +995,19 @@
     }
   }
 
-  function toggleGesture() {
+  var lastTap = 0;
+  function toggleGesture(e) {
+    if (e) { e.stopPropagation(); }
+    var now = Date.now();
+    if (now - lastTap < 350) return;
+    lastTap = now;
     if (camState.on) stopGesture(); else startGesture();
   }
-  var gBox = document.getElementById('gestureBox');
-  gBox.addEventListener('click', toggleGesture);
-  gBox.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
+
+  ['click', 'touchend'].forEach(function (type) {
+    gBox.addEventListener(type, toggleGesture, { passive: false });
+  });
+  gAlt.addEventListener('click', toggleGesture);
 
   /* ================= 快捷键 ================= */
   window.addEventListener('keydown', function (e) {
