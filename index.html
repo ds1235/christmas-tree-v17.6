@@ -79,7 +79,7 @@
 <header class="hud">
   <h1>Merry Christmas</h1>
   <span class="cn">圣诞快乐</span>
-  <span class="tip">拖动旋转 · 点击点亮 · 滚轮缩放</span>
+  <span class="tip">拖动旋转 · 点击点亮 · 双指 / 滚轮缩放</span>
 </header>
 
 <div class="dock">
@@ -619,21 +619,68 @@
     chime(pick(NOTES), 1);
   }
 
+  /* 手势：单指拖动旋转 / 双指缩放 + 扭转 / 轻点亮灯 */
+  var pointers = new Map();
+  var pinch = null;
+
+  function pairArray() {
+    var arr = [];
+    pointers.forEach(function (v) { arr.push(v); });
+    return arr;
+  }
+  function pdist(a, b) {
+    var dx = a.x - b.x, dy = a.y - b.y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
   cv.addEventListener('pointerdown', function (e) {
-    S.drag = true;
-    S.moved = false;
-    S.px = e.clientX;
-    S.py = e.clientY;
-    S.velY = 0;
-    document.body.classList.add('dragging');
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch (err) {} }
+
+    if (pointers.size === 1) {
+      S.drag = true;
+      S.moved = false;
+      S.px = e.clientX;
+      S.py = e.clientY;
+      S.velY = 0;
+      document.body.classList.add('dragging');
+    } else if (pointers.size === 2) {
+      var a = pairArray();
+      pinch = {
+        d: Math.max(1, pdist(a[0], a[1])),
+        a: Math.atan2(a[1].y - a[0].y, a[1].x - a[0].x),
+        z: S.zoomTarget
+      };
+      S.moved = true;
+    }
   });
 
   cv.addEventListener('pointermove', function (e) {
-    mouse.x = e.clientX;
-    mouse.y = e.clientY;
-    mouse.active = true;
-    if (!S.drag) return;
+    var p = pointers.get(e.pointerId);
+
+    if (e.pointerType !== 'touch') {
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+      mouse.active = true;
+    }
+    if (!p) return;
+    p.x = e.clientX;
+    p.y = e.clientY;
+
+    if (pointers.size >= 2 && pinch) {
+      var arr = pairArray();
+      var d = Math.max(1, pdist(arr[0], arr[1]));
+      var ang = Math.atan2(arr[1].y - arr[0].y, arr[1].x - arr[0].x);
+      S.zoomTarget = clamp(pinch.z * (d / pinch.d), 0.62, 2.2);
+      var dAng = ang - pinch.a;
+      while (dAng > Math.PI) dAng -= TAU;
+      while (dAng < -Math.PI) dAng += TAU;
+      S.rotY += dAng * 0.9;
+      pinch.a = ang;
+      return;
+    }
+
+    if (!S.drag || pointers.size !== 1) return;
     var dx = e.clientX - S.px, dy = e.clientY - S.py;
     S.px = e.clientX;
     S.py = e.clientY;
@@ -643,16 +690,30 @@
     S.velY = clamp(dx * 0.32, -6, 6);
   });
 
-  cv.addEventListener('pointerup', function (e) {
-    if (S.drag && !S.moved) strike(e.clientX, e.clientY);
-    S.drag = false;
-    document.body.classList.remove('dragging');
-  });
+  function endPointer(e, cancelled) {
+    var wasSingle = pointers.size === 1;
+    pointers.delete(e.pointerId);
 
-  cv.addEventListener('pointercancel', function () {
-    S.drag = false;
-    document.body.classList.remove('dragging');
-  });
+    if (wasSingle && !cancelled && S.drag && !S.moved) {
+      strike(e.clientX, e.clientY);
+    }
+
+    if (pointers.size === 0) {
+      S.drag = false;
+      pinch = null;
+      document.body.classList.remove('dragging');
+    } else if (pointers.size === 1) {
+      var rest = pairArray()[0];
+      S.px = rest.x;
+      S.py = rest.y;
+      S.drag = true;
+      S.moved = true;
+      pinch = null;
+    }
+  }
+
+  cv.addEventListener('pointerup', function (e) { endPointer(e, false); });
+  cv.addEventListener('pointercancel', function (e) { endPointer(e, true); });
 
   window.addEventListener('pointerleave', function () {
     mouse.active = false;
@@ -660,7 +721,7 @@
 
   cv.addEventListener('wheel', function (e) {
     e.preventDefault();
-    S.zoomTarget = clamp(S.zoomTarget * (e.deltaY > 0 ? 0.92 : 1.08), 0.62, 1.9);
+    S.zoomTarget = clamp(S.zoomTarget * (e.deltaY > 0 ? 0.92 : 1.08), 0.62, 2.2);
   }, { passive: false });
 
   /* ---------------- 祝福卡 ---------------- */
