@@ -192,9 +192,10 @@
       <button class="btn" id="uploadMusic" type="button">♪ 上传音乐</button>
       <button class="btn" id="resetAll" type="button">⟲ 一键重置</button>
       <button class="btn" id="gestureAlt" type="button" style="grid-column:span 2">◎ 开启 / 关闭手势</button>
+      <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v17.8</div>
+  <div class="panelfoot">粒子圣诞树 v17.9</div>
 </aside>
 
 <div class="topright">
@@ -211,7 +212,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v17.8</span>
+  <span class="ver">v17.9</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -284,6 +285,11 @@
       p.by = Math.cos(ph2) * br * 0.9;
       p.bz = Math.sin(ph2) * Math.sin(th) * br;
       p.tsize = p.size;
+      var m = 1.75 + Math.random() * 1.0;
+      p.ex = p.hx * m * 1.2 + rand(-30, 30);
+      p.ey = p.hy * m * 0.8 + rand(-60, 60);
+      p.ez = p.hz * m * 1.2 + rand(-30, 30);
+      p.delay = Math.random() * 0.55;
     }
   }
 
@@ -402,47 +408,124 @@
 
   /* ================= 更新 ================= */
   var time = 0;
-  function update(dt) {
-    if (mode === 'photo' && !S.drag) {
-      var ty = Math.atan2(Math.sin(-S.rotY), Math.cos(-S.rotY));
-      S.rotY += ty * Math.min(1, dt * 3.2);
-      S.rotX += (0 - S.rotX) * Math.min(1, dt * 3.2);
-      S.velY = 0;
-    } else if (!S.drag) {
-      S.rotY += (spinSpeed * 0.55 + S.velY) * dt;
-      S.velY *= Math.pow(0.02, dt);
-      if (Math.abs(S.velY) < 0.01) S.velY = 0;
-    }
-    S.zoom += (S.zoomTarget - S.zoom) * Math.min(1, dt * 8);
 
-    var k = 1 - Math.exp(-dt * (mode === 'burst' ? 3.2 : 4.6));
+  /* ---------- 开场爆炸 ---------- */
+  var BURST = 0.16, FLY = 0.40;
+  var INTRO = { active: true, t: 0, flash: 0, shake: 0, fired: false, rings: [] };
+
+  function startIntro() {
+    INTRO.active = true;
+    INTRO.t = 0; INTRO.flash = 0; INTRO.shake = 0; INTRO.fired = false; INTRO.rings = [];
+    sparks.length = 0;
     for (var i = 0; i < P.length; i++) {
       var p = P[i];
-      var tx, ty, tz;
-      if (mode === 'tree') { tx = p.hx; ty = p.hy; tz = p.hz; }
-      else if (mode === 'burst') { tx = p.bx; ty = p.by; tz = p.bz; }
-      else { tx = p.px; ty = p.py; tz = p.pz; }
-      p.x += (tx - p.x) * k;
-      p.y += (ty - p.y) * k;
-      p.z += (tz - p.z) * k;
-      p.r += (p.tr - p.r) * k * 0.8;
-      p.g += (p.tg - p.g) * k * 0.8;
-      p.b += (p.tb - p.b) * k * 0.8;
-      p.curSize = (p.curSize || p.size) + (p.tsize - (p.curSize || p.size)) * k;
+      p.x = 0; p.y = 0; p.z = 0;
+      p.curSize = p.size * 0.7;
+      p.r = 255; p.g = 244; p.b = 208;
+    }
+    S.rotY = -1.0; S.rotX = -0.42; S.zoom = 1.8;
+  }
+
+  function updateIntro(dt) {
+    INTRO.t += dt;
+    if (window.__FT != null) INTRO.t = window.__FT;
+    var t = INTRO.t;
+
+    var ce = 1 - Math.pow(1 - clamp(t / 1.95, 0, 1), 3);
+    if (!S.drag) {
+      S.zoom = 1 + 0.55 * (1 - ce);
+      S.rotY = 0.6 - 1.6 * (1 - ce);
+      S.rotX = -0.1 - 0.32 * (1 - ce);
+    }
+
+    for (var i = 0; i < P.length; i++) {
+      var p = P[i];
+      var nx, ny, nz;
+      if (t < BURST) {
+        nx = p.ex * 0.004; ny = p.ey * 0.004; nz = p.ez * 0.004;
+      } else if (t < FLY) {
+        var b = (t - BURST) / (FLY - BURST);
+        var eb = 1 - Math.pow(1 - b, 4);
+        nx = p.ex * eb; ny = p.ey * eb; nz = p.ez * eb;
+      } else {
+        var c = clamp((t - FLY - p.delay * 0.5) / 1.05, 0, 1);
+        var ec = 1 - Math.pow(1 - c, 4);
+        nx = p.ex + (p.hx - p.ex) * ec;
+        ny = p.ey + (p.hy - p.ey) * ec;
+        nz = p.ez + (p.hz - p.ez) * ec;
+        p.r = 255 + (p.tr - 255) * ec;
+        p.g = 244 + (p.tg - 244) * ec;
+        p.b = 208 + (p.tb - 208) * ec;
+      }
+      p.x = nx; p.y = ny; p.z = nz;
+      p.curSize = p.size * (0.7 + 0.45 * clamp(t / 0.9, 0, 1));
+    }
+
+    if (t >= FLY && !INTRO.fired) {
+      INTRO.fired = true;
+      INTRO.flash = 1.55;
+      INTRO.shake = 1;
+      for (var r = 0; r < 3; r++) INTRO.rings.push({ at: FLY + r * 0.09 });
+      for (var s2 = 0; s2 < 110; s2++) {
+        var ang = Math.random() * TAU, sp = rand(240, 900);
+        sparks.push({
+          x: cx, y: cy - 120, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 80,
+          life: rand(0.5, 1.4), max: 1.4, size: rand(0.8, 2.6),
+          color: ['rgba(255,236,180,1)', 'rgba(255,255,240,1)', 'rgba(255,190,110,1)'][(Math.random() * 3) | 0]
+        });
+      }
+    }
+
+    INTRO.flash = Math.max(0, INTRO.flash - dt * 2.3);
+    INTRO.shake = Math.max(0, INTRO.shake - dt * 1.7);
+    if (t > 2.85) INTRO.active = false;
+  }
+
+  function update(dt) {
+    if (INTRO.active) {
+      updateIntro(dt);
+    } else {
+      if (mode === 'photo' && !S.drag) {
+        var ty = Math.atan2(Math.sin(-S.rotY), Math.cos(-S.rotY));
+        S.rotY += ty * Math.min(1, dt * 3.2);
+        S.rotX += (0 - S.rotX) * Math.min(1, dt * 3.2);
+        S.velY = 0;
+      } else if (!S.drag) {
+        S.rotY += (spinSpeed * 0.55 + S.velY) * dt;
+        S.velY *= Math.pow(0.02, dt);
+        if (Math.abs(S.velY) < 0.01) S.velY = 0;
+      }
+      S.zoom += (S.zoomTarget - S.zoom) * Math.min(1, dt * 8);
+
+      var k = 1 - Math.exp(-dt * (mode === 'burst' ? 3.2 : 4.6));
+      for (var i = 0; i < P.length; i++) {
+        var p = P[i];
+        var tx, ty2, tz;
+        if (mode === 'tree') { tx = p.hx; ty2 = p.hy; tz = p.hz; }
+        else if (mode === 'burst') { tx = p.bx; ty2 = p.by; tz = p.bz; }
+        else { tx = p.px; ty2 = p.py; tz = p.pz; }
+        p.x += (tx - p.x) * k;
+        p.y += (ty2 - p.y) * k;
+        p.z += (tz - p.z) * k;
+        p.r += (p.tr - p.r) * k * 0.8;
+        p.g += (p.tg - p.g) * k * 0.8;
+        p.b += (p.tb - p.b) * k * 0.8;
+        p.curSize = (p.curSize || p.size) + (p.tsize - (p.curSize || p.size)) * k;
+      }
     }
 
     for (var d = 0; d < dust.length; d++) {
-      var m = dust[d];
-      m.x += m.vx * dt; m.y += m.vy * dt;
-      if (m.y < -6) { m.y = H + 6; m.x = Math.random() * W; }
-      if (m.x < -6) m.x = W + 6; else if (m.x > W + 6) m.x = -6;
+      var m2 = dust[d];
+      m2.x += m2.vx * dt; m2.y += m2.vy * dt;
+      if (m2.y < -6) { m2.y = H + 6; m2.x = Math.random() * W; }
+      if (m2.x < -6) m2.x = W + 6; else if (m2.x > W + 6) m2.x = -6;
     }
-    for (var s = sparks.length - 1; s >= 0; s--) {
-      var sp = sparks[s];
-      sp.life -= dt;
-      if (sp.life <= 0) { sparks.splice(s, 1); continue; }
-      sp.x += sp.vx * dt; sp.y += sp.vy * dt;
-      sp.vx *= Math.pow(0.2, dt); sp.vy = sp.vy * Math.pow(0.2, dt) + 60 * dt;
+    for (var s3 = sparks.length - 1; s3 >= 0; s3--) {
+      var sp2 = sparks[s3];
+      sp2.life -= dt;
+      if (sp2.life <= 0) { sparks.splice(s3, 1); continue; }
+      sp2.x += sp2.vx * dt; sp2.y += sp2.vy * dt;
+      sp2.vx *= Math.pow(0.16, dt); sp2.vy = sp2.vy * Math.pow(0.16, dt) + 70 * dt;
     }
   }
 
@@ -452,8 +535,10 @@
   var textScale = 1;
   var fontStyle = 'brush';
 
-  function drawGreeting(t) {
+  function drawGreeting(t, ap) {
     if (!greet) return;
+    ap = (ap === undefined) ? 1 : ap;
+    if (ap <= 0.002) return;
     var fam = fontStyle === 'seif' ? '' : '';
     var family = fontStyle === 'brush'
       ? '900 %s "Noto Serif SC","Songti SC",serif'
@@ -476,22 +561,30 @@
     }
 
     var treeTop = project({ x: 0, y: TREE.H / 2 + 22, z: 0 }).sy;
-    var y = Math.max(size * 0.8 + 14, treeTop - size * 0.95 - 26);
+    var y = Math.max(size * 0.8 + 14, treeTop - size * 0.95 - 26) + (1 - ap) * 30;
+    var sc = 0.93 + 0.07 * ap;
 
+    ctx.translate(cx, y);
+    ctx.scale(sc, sc);
     ctx.shadowColor = 'rgba(255,180,70,0.55)';
     ctx.shadowBlur = size * 0.7;
-    var grad = ctx.createLinearGradient(0, y - size * 0.6, 0, y + size * 0.6);
+    var grad = ctx.createLinearGradient(0, -size * 0.62, 0, size * 0.62);
     grad.addColorStop(0, '#fff3cf');
     grad.addColorStop(0.45, textColor);
     grad.addColorStop(1, '#c8912f');
     ctx.fillStyle = grad;
-    ctx.globalAlpha = 0.96;
-    ctx.fillText(greet, cx, y);
+    ctx.globalAlpha = 0.96 * ap;
+    ctx.fillText(greet, 0, 0);
     ctx.restore();
   }
 
   /* ================= 渲染 ================= */
   function render(t) {
+    var shaking = INTRO.active && INTRO.shake > 0.01;
+    if (shaking) {
+      ctx.save();
+      ctx.translate(rand(-1, 1) * INTRO.shake * 16, rand(-1, 1) * INTRO.shake * 16);
+    }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     ctx.fillStyle = bgGrad;
@@ -526,6 +619,19 @@
       var depth = clamp((it.z + 300) / 600, 0, 1);
       var s = Math.max(0.5, (p.curSize || p.size) * it.s * 0.9);
       var col = 'rgb(' + (p.r | 0) + ',' + (p.g | 0) + ',' + (p.b | 0) + ')';
+
+      if (INTRO.active && INTRO.t < 2.2) {
+        if (p.sx2 != null) {
+          ctx.globalAlpha = 0.22;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = Math.max(1, s * 0.9);
+          ctx.beginPath();
+          ctx.moveTo(p.sx2, p.sy2);
+          ctx.lineTo(it.sx, it.sy);
+          ctx.stroke();
+        }
+        p.sx2 = it.sx; p.sy2 = it.sy;
+      }
 
       ctx.globalAlpha = 0.45 + 0.55 * depth;
 
@@ -565,11 +671,12 @@
       ctx.globalAlpha = 1;
     }
 
-    // 顶部星
+    // 顶部星（开场时点亮）
+    var starK = INTRO.active ? clamp((INTRO.t - 1.15) / 0.7, 0, 1) : 1;
     var top = project({ x: 0, y: TREE.H / 2 + 26, z: 0 });
-    drawStar(top.sx, top.sy, top.s * 1.1, t);
+    if (starK > 0.01) drawStar(top.sx, top.sy, top.s * 1.1 * (0.6 + 0.5 * starK), t);
 
-    drawGreeting(t);
+    drawGreeting(t, INTRO.active ? clamp((INTRO.t - 1.05) / 0.8, 0, 1) : 1);
 
     // 点击火花
     ctx.globalCompositeOperation = 'lighter';
@@ -581,7 +688,38 @@
       ctx.beginPath(); ctx.arc(sk.x, sk.y, sk.size * (0.4 + a), 0, TAU); ctx.fill();
     }
     ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+
+    // 冲击波光环
+    if (INTRO.active && INTRO.rings.length) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (var rr = 0; rr < INTRO.rings.length; rr++) {
+        var age = INTRO.t - INTRO.rings[rr].at;
+        if (age < 0 || age > 1.1) continue;
+        var rad = age * Math.max(W, H) * 0.95;
+        var fade = Math.pow(1 - age / 1.1, 2);
+        var rg = ctx.createRadialGradient(cx, cy - 140, rad * 0.86, cx, cy - 140, rad);
+        rg.addColorStop(0, 'rgba(255,190,90,0)');
+        rg.addColorStop(0.72, 'rgba(255,214,140,' + (0.30 * fade).toFixed(3) + ')');
+        rg.addColorStop(1, 'rgba(255,240,200,0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath(); ctx.arc(cx, cy - 140, rad, 0, TAU); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    // 爆炸闪光
+    if (INTRO.active && INTRO.flash > 0.002) {
+      ctx.globalCompositeOperation = 'lighter';
+      var fg = ctx.createRadialGradient(cx, cy - 120, 0, cx, cy - 120, Math.max(W, H) * 0.75);
+      fg.addColorStop(0, 'rgba(255,248,220,' + (0.95 * INTRO.flash).toFixed(3) + ')');
+      fg.addColorStop(0.35, 'rgba(255,214,140,' + (0.45 * INTRO.flash).toFixed(3) + ')');
+      fg.addColorStop(1, 'rgba(255,180,80,0)');
+      ctx.fillStyle = fg;
+      ctx.fillRect(-40, -40, W + 80, H + 80);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    if (shaking) ctx.restore();
   }
 
   function drawStar(x, y, k, t) {
@@ -831,6 +969,10 @@
     document.getElementById('volVal').textContent = this.value + '%';
   });
 
+  document.getElementById('replayIntro').addEventListener('click', function () {
+    startIntro();
+  });
+
   document.getElementById('resetAll').addEventListener('click', function () {
     photos = []; photoPoints = null;
     musicEl.pause(); musicEl.removeAttribute('src'); musicReady = false;
@@ -1023,6 +1165,7 @@
   resize();
   buildParticles();
   setMode('tree', true);
+  startIntro();
   document.getElementById('modeTree').classList.add('on');
   requestAnimationFrame(function (t) { last = t; frame(t); });
 })();
