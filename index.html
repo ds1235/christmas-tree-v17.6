@@ -217,7 +217,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v19.6</div>
+  <div class="panelfoot">粒子圣诞树 v19.7</div>
 </aside>
 
 <div class="topright">
@@ -234,7 +234,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v19.6</span>
+  <span class="ver">v19.7</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -521,8 +521,19 @@
     cardTimer = 0;
   }
 
+  function resetParticlesToPalette() {
+    for (var i = 0; i < P.length; i++) {
+      var p = P[i];
+      var base = pickColor();
+      p.tr = base[0]; p.tg = base[1]; p.tb = base[2];
+      p.tsize = p.size;
+      p.shape = Math.random() < 0.18 ? 1 : 0;
+      p.thumb = null;
+    }
+  }
+
   function setMode(m, silent) {
-    if (m === 'photo' && !photoPoints) { toast('先上传一张照片，再切换'); return; }
+    if (m === 'photo' && !photos.length) { toast('先上传一张照片，再切换'); return; }
     if (m === 'photo' && mode === 'photo') {
       if (!silent) toast('已经散开了 · 捏合可以摘一张照片');
       return;
@@ -531,28 +542,14 @@
     document.getElementById('modeTree').classList.toggle('on', m === 'tree');
     document.getElementById('modeBurst').classList.toggle('on', m === 'burst');
     document.getElementById('modePhoto').classList.toggle('on', m === 'photo');
-    if (m === 'tree') {
-      for (var i = 0; i < P.length; i++) {
-        var p = P[i];
-        var base = pickColor();
-        p.tr = base[0]; p.tg = base[1]; p.tb = base[2];
-        p.tsize = p.size;
-        p.shape = Math.random() < 0.2 ? 1 : 0;
-      }
-    }
+    if (m === 'tree' || m === 'photo' || m === 'burst') resetParticlesToPalette();
     if (m === 'photo') {
-      for (var j = 0; j < P.length; j++) {
-        var q0 = pickColor();
-        P[j].tr = q0[0]; P[j].tg = q0[1]; P[j].tb = q0[2];
-        P[j].tsize = P[j].size;
-        P[j].shape = Math.random() < 0.1 ? 1 : 0;
-      }
       buildFloaters();
       if (photoOpened && photos.length > 1) { cardIdx = (cardIdx + 1) % photos.length; cardDip = 1; }
       photoOpened = true;
       cardTimer = 0;
     }
-    if (!silent) toast(m === 'tree' ? '聚合中 · 回到圣诞树' : (m === 'burst' ? '散开中' : ('照片浮现 · 共 ' + photos.length + ' 张，每 5 秒自动换')));
+    if (!silent) toast(m === 'tree' ? '聚合中 · 回到圣诞树' : (m === 'burst' ? '散开中' : ('散开 · 共 ' + photos.length + ' 张照片飘出来了')));
   }
 
   /* ================= 环境 ================= */
@@ -851,23 +848,7 @@
         ctx.restore();
       }
 
-      if (p.shape === 2) {
-        ctx.save();
-        ctx.translate(it.sx, it.sy);
-        ctx.rotate(p.trot || 0);
-        ctx.globalAlpha *= 0.92;
-        if (p.thumb && s > 4) {
-          ctx.drawImage(p.thumb, -s * 0.5, -s * 0.5, s, s);
-        } else {
-          ctx.fillStyle = col;
-          ctx.fillRect(-s * 0.5, -s * 0.5, s, s);
-        }
-        ctx.globalAlpha *= 0.9;
-        ctx.strokeStyle = 'rgba(255,252,240,0.75)';
-        ctx.lineWidth = Math.max(0.6, s * 0.13);
-        ctx.strokeRect(-s * 0.5, -s * 0.5, s, s);
-        ctx.restore();
-      } else if (p.shape === 1) {
+      if (p.shape === 1) {
         ctx.save();
         ctx.translate(it.sx, it.sy);
         ctx.rotate(p.rot + t * p.rotSpd);
@@ -1267,10 +1248,13 @@
           big: makeThumb(img, 720, false)
         });
         if (--pending === 0) {
-          photoPoints = samplePhoto(photos[0].img);
-          applyPhotoPoints(photoPoints);
+          photoPoints = null;
           S.rotX = 0;
-          setMode('photo', true);
+          resetParticlesToPalette();
+          floaters.length = 0;
+          pickedCard = null;
+          if (mode !== 'photo') setMode('photo', true);
+          else { buildFloaters(); }
           toast('已载入 ' + photos.length + ' 张 · 张开手掌炸开，捏合摘一张');
         }
       };
