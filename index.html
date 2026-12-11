@@ -217,7 +217,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v19.8</div>
+  <div class="panelfoot">粒子圣诞树 v19.9</div>
 </aside>
 
 <div class="topright">
@@ -234,7 +234,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v19.8</span>
+  <span class="ver">v19.9</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -682,6 +682,7 @@
     if (INTRO.active) {
       updateIntro(dt);
     } else {
+      if (!camState.on) { S.handVY = 0; S.handVX = 0; }
       if (mode === 'photo' && !S.drag) {
         var ty = Math.atan2(Math.sin(-S.rotY), Math.cos(-S.rotY));
         S.rotY += ty * Math.min(1, dt * 3.2);
@@ -1568,7 +1569,7 @@
   }
 
   function gestureLoop(ts) {
-    if (!camState.on) return;
+    if (!camState.on) { S.handVY = 0; S.handVX = 0; MP.hand = null; return; }
     requestAnimationFrame(gestureLoop);
     var video = document.getElementById('cam');
     if (!video.videoWidth) return;
@@ -1591,6 +1592,8 @@
         S.handVY = clamp(MP.vx * 34, -3.4, 3.4);   // rad/s
         S.handVX = clamp(-MP.vy * 22, -1.8, 1.8);
       }
+      // 记住这一帧的手掌位置，供下一帧算位移
+      MP.hand = { x: hx, y: lm[9].y };
     } else {
       MP.hand = null;
       MP.vx = 0; MP.vy = 0;
@@ -1604,7 +1607,7 @@
     }
     if (name && GESTURES[name]) {
       if (name !== MP.cand) { MP.cand = name; MP.candAt = ts; }
-      else if (name !== MP.firedName && ts - MP.candAt > 300 && ts - MP.firedAt > 900) {
+      else if ((name !== MP.firedName || ts - MP.firedAt > 2500) && ts - MP.candAt > 300 && ts - MP.firedAt > 900) {
         if (doGesture(name)) { MP.firedAt = ts; MP.firedName = name; }
       }
     } else {
