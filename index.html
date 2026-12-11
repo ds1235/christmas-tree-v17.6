@@ -216,7 +216,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v19.1</div>
+  <div class="panelfoot">粒子圣诞树 v19.2</div>
 </aside>
 
 <div class="topright">
@@ -233,7 +233,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v19.1</span>
+  <span class="ver">v19.2</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -416,6 +416,46 @@
     return true;
   }
 
+  var floaters = [];
+  function buildFloaters() {
+    floaters.length = 0;
+    if (!photos.length) return;
+    var n = Math.min(20, Math.max(7, photos.length * 2 + 4));
+    for (var i = 0; i < n; i++) {
+      var ph = (i / n) * TAU + rand(-0.3, 0.3);
+      var r = rand(110, 315);
+      floaters.push({
+        bx: Math.cos(ph) * r,
+        by: rand(-250, 210),
+        bz: Math.sin(ph) * r,
+        size: rand(30, 74),
+        rot: rand(-0.42, 0.42),
+        spin: rand(-0.22, 0.22),
+        ph: Math.random() * TAU,
+        card: photos[i % photos.length].card
+      });
+    }
+  }
+
+  function drawFloaters(t) {
+    if (!floaters.length || photoK < 0.03) return;
+    for (var i = 0; i < floaters.length; i++) {
+      var f = floaters[i];
+      var dy = Math.sin(t * 0.9 + f.ph) * 14;
+      var q = project({ x: f.bx, y: f.by + dy, z: f.bz });
+      var h = f.size * q.s * 0.9;
+      if (h < 4) continue;
+      var w = h * 0.86;
+      var depth = clamp((q.z + 320) / 640, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = photoK * (0.34 + 0.66 * depth);
+      ctx.translate(q.sx, q.sy);
+      ctx.rotate(f.rot + Math.sin(t * 0.5 + f.ph) * 0.12);
+      ctx.drawImage(f.card, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+  }
+
   function nextPhoto() {
     if (photos.length < 2) return;
     cardIdx = (cardIdx + 1) % photos.length;
@@ -446,19 +486,18 @@
         var p = P[i];
         var base = pickColor();
         p.tr = base[0]; p.tg = base[1]; p.tb = base[2];
-        if (photos.length) {
-          p.tsize = rand(11, 24);
-          p.shape = 3;
-          p.card = photos[(Math.random() * photos.length) | 0].card;
-          p.trot = rand(-0.35, 0.35);
-        } else {
-          p.tsize = p.size;
-          p.shape = Math.random() < 0.34 ? 1 : 0;
-        }
+        p.tsize = p.size;
+        p.shape = Math.random() < 0.2 ? 1 : 0;
       }
     }
-    if (m === 'photo' && photoPoints) {
-      applyPhotoPoints(photoPoints);
+    if (m === 'photo') {
+      for (var j = 0; j < P.length; j++) {
+        var q0 = pickColor();
+        P[j].tr = q0[0]; P[j].tg = q0[1]; P[j].tb = q0[2];
+        P[j].tsize = P[j].size;
+        P[j].shape = Math.random() < 0.1 ? 1 : 0;
+      }
+      buildFloaters();
       if (photoOpened && photos.length > 1) { cardIdx = (cardIdx + 1) % photos.length; cardDip = 1; }
       photoOpened = true;
       cardTimer = 0;
@@ -765,14 +804,7 @@
         ctx.restore();
       }
 
-      if (p.shape === 3 && p.card) {
-        var ch2 = s * 1.5, cw2 = ch2 * 0.86;
-        ctx.save();
-        ctx.translate(it.sx, it.sy);
-        ctx.rotate(p.trot || 0);
-        ctx.drawImage(p.card, -cw2 / 2, -ch2 / 2, cw2, ch2);
-        ctx.restore();
-      } else if (p.shape === 2) {
+      if (p.shape === 2) {
         ctx.save();
         ctx.translate(it.sx, it.sy);
         ctx.rotate(p.trot || 0);
@@ -812,7 +844,7 @@
       ctx.globalAlpha = 1;
     }
 
-    if (photoK > 0.02) drawPhotoCard(t);
+    if (photoK > 0.02) { drawFloaters(t); drawPhotoCard(t); }
 
     // 顶部星（开场时点亮）
     var starK = INTRO.active ? clamp((INTRO.t - 1.15) / 0.7, 0, 1) : 1;
@@ -881,8 +913,8 @@
     var k = clamp(photoK, 0, 1);
     var ease = 1 - Math.pow(1 - k, 3);
     var ar = (cur.img.width || 1) / (cur.img.height || 1);
-    var maxH = Math.min(H * 0.36, W * 0.5, 400);
-    var maxW = W * 0.32;
+    var maxH = Math.min(H * 0.27, W * 0.4, 300);
+    var maxW = W * 0.23;
     var ch = maxH, cw = ch * ar;
     if (cw > maxW) { cw = maxW; ch = cw / ar; }
     var bord = Math.max(6, cw * 0.05);
@@ -977,7 +1009,7 @@
     ctx.fill();
 
     if (showTop) {
-      var rr3 = 23 * k * pulse;
+      var rr3 = 18 * k * pulse;
       ctx.globalCompositeOperation = 'source-over';
       ctx.save();
       ctx.beginPath(); ctx.arc(0, 0, rr3, 0, TAU); ctx.clip();
