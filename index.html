@@ -227,7 +227,7 @@
     <div class="panelfoot" id="cfgState" style="padding:8px 0 0;opacity:.7">保存后下次打开自动恢复（祝福语/字体/颜色/音量/密度/转速/配色）</div>
   </section>
   <input type="file" id="cfgFile" accept="application/json,.json" hidden>
-  <div class="panelfoot">粒子圣诞树 v20.5</div>
+  <div class="panelfoot">粒子圣诞树 v20.6</div>
 </aside>
 
 <div class="topright">
@@ -244,7 +244,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v20.5</span>
+  <span class="ver">v20.6</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -471,7 +471,7 @@
         rot: rand(-0.42, 0.42),
         spin: rand(-0.22, 0.22),
         ph: Math.random() * TAU,
-        card: photos[i % photos.length].card
+        img: photos[i % photos.length].img
       });
     }
   }
@@ -491,7 +491,7 @@
       ctx.globalAlpha = photoK * (0.34 + 0.66 * depth);
       ctx.translate(q.sx, q.sy);
       ctx.rotate(f.rot + Math.sin(t * 0.5 + f.ph) * 0.12);
-      ctx.drawImage(f.card, -w / 2, -h / 2, w, h);
+      drawPolaroid(f.img, w, h);
       ctx.restore();
     }
   }
@@ -538,7 +538,7 @@
 
     ctx.shadowColor = 'rgba(255,205,120,' + (0.5 * k).toFixed(2) + ')';
     ctx.shadowBlur = 26 * k;
-    ctx.drawImage(f.hd || f.card, -w2 / 2, -h2 / 2, w2, h2);
+    drawPolaroid(f.img, w2, h2);
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
     ctx.restore();
@@ -967,6 +967,21 @@
     if (shaking) ctx.restore();
   }
 
+
+  // 直接用原图画拍立得：放到多大都清晰
+  function drawPolaroid(img, w, h) {
+    var b = Math.max(1, w * 0.055);
+    var iw = w - b * 2, ih = h - b * 2 - h * 0.16;
+    ctx.save();
+    ctx.fillStyle = '#fffdf7';
+    rrect(-w / 2, -h / 2, w, h, Math.min(w, h) * 0.035);
+    ctx.fill();
+    ctx.restore();
+    var side = Math.min(img.width || 1, img.height || 1);
+    var sx = ((img.width || 1) - side) / 2, sy = ((img.height || 1) - side) / 2;
+    ctx.drawImage(img, sx, sy, side, side, -w / 2 + b, -h / 2 + b, iw, ih);
+  }
+
   function rrect(x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -1272,7 +1287,7 @@
       .then(function (html) {
         var cfg = JSON.stringify(collectConfig());
         var out = html.replace('window.__CFG_SHARE__ = null;', 'window.__CFG_SHARE__ = ' + cfg + ';');
-        var imgs = photos.map(function (p) { return p.data; }).filter(Boolean);
+        var imgs = photos.map(function (p) { return p.data || p.url; }).filter(Boolean);
         out = out.replace('window.__PHOTOS__ = null;', 'window.__PHOTOS__ = ' + JSON.stringify(imgs) + ';');
         var blob = new Blob([out], { type: 'text/html;charset=utf-8' });
         var a = document.createElement('a');
@@ -1280,7 +1295,8 @@
         a.download = '我的圣诞树.html';
         a.click();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
-        toast('已生成 我的圣诞树.html（含 ' + photos.length + ' 张照片）');
+        var mb = (new Blob([out]).size / 1048576).toFixed(1);
+        toast('已生成 我的圣诞树.html · 原图画质 · ' + photos.length + ' 张 · ' + mb + 'MB');
       })
       .catch(function () { toast('生成失败，请检查网络'); });
   });
@@ -1342,10 +1358,8 @@
       img.onload = function () {
         photos.push({
           img: img, url: dataUrl,
-          thumb: makeThumb(img, 96, true),
-          card: makeCard(img, 220),
-          big: makeThumb(img, 900, false),
-          hd: makeCard(img, 620),
+          thumb: makeThumb(img, 128, true),
+          big: null,
           data: dataUrl
         });
         if (--pending === 0) {
@@ -1539,16 +1553,16 @@
     if (!pending) { photoInput.value = ''; return; }
     photos.length = 0; cardIdx = 0;
     list.forEach(function (f) {
-      var url = URL.createObjectURL(f);
+      var fr = new FileReader();
+      fr.onload = function () {
+      var url = fr.result;
       var img = new Image();
       img.onload = function () {
         photos.push({
           img: img, url: url,
-          thumb: makeThumb(img, 96, true),
-          card: makeCard(img, 220),
-          big: makeThumb(img, 900, false),
-          hd: makeCard(img, 620),
-          data: packPhoto(img)
+          thumb: makeThumb(img, 128, true),
+          big: null,
+          data: url
         });
         if (--pending === 0) {
           photoPoints = null;
@@ -1563,6 +1577,9 @@
       };
       img.onerror = function () { if (--pending === 0) toast('图片读取失败，换一张试试'); };
       img.src = url;
+      };
+      fr.onerror = function () { if (--pending === 0) toast('图片读取失败，换一张试试'); };
+      fr.readAsDataURL(f);
     });
     photoInput.value = '';
   });
