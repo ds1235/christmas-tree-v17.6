@@ -159,7 +159,16 @@
 
   <section>
     <h3>背景音乐</h3>
-    <button class="btn" id="musicBtn" type="button">♪ 上传音乐</button>
+    <label>内置曲目（不用上传，离线可放）</label>
+    <select id="musicTrack">
+      <option value="none">安静（不放）</option>
+      <option value="box">雪夜八音盒（原创）</option>
+      <option value="jingle">铃儿响叮当</option>
+      <option value="tannenbaum">圣诞树 O Tannenbaum</option>
+      <option value="silent">平安夜 Silent Night</option>
+      <option value="wish">我们祝你圣诞快乐</option>
+    </select>
+    <button class="btn" id="musicBtn" type="button">♪ 上传自己的音乐</button>
     <label>音量 <span class="num" id="volVal">60%</span></label>
     <input type="range" id="volume" min="0" max="100" value="60">
   </section>
@@ -227,7 +236,7 @@
     <div class="panelfoot" id="cfgState" style="padding:8px 0 0;opacity:.7">保存后下次打开自动恢复（祝福语/字体/颜色/音量/密度/转速/配色）</div>
   </section>
   <input type="file" id="cfgFile" accept="application/json,.json" hidden>
-  <div class="panelfoot">粒子圣诞树 v20.6</div>
+  <div class="panelfoot">粒子圣诞树 v20.7</div>
 </aside>
 
 <div class="topright">
@@ -244,7 +253,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v20.6</span>
+  <span class="ver">v20.7</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -1213,6 +1222,7 @@
       dust: Math.round(dustLevel * 100),
       spin: parseInt(document.getElementById('spin').value, 10),
       theme: themeIdx,
+      music: (document.getElementById('musicTrack') || {}).value || 'none',
       savedAt: new Date().toISOString()
     };
   }
@@ -1241,6 +1251,12 @@
       document.getElementById('spinVal').textContent = c.spin;
     }
     if (typeof c.theme === 'number') setTheme(c.theme % PALETTES.length);
+    if (typeof c.music === 'string') {
+      var sel = document.getElementById('musicTrack');
+      sel.value = c.music;
+      MUS.track = c.music;
+      if (MUS.gain && AC) MUS.gain.gain.value = (parseInt(document.getElementById('volume').value, 10) / 100) * 0.30;
+    }
     if (!quiet) toast('配置已载入');
     return true;
   }
@@ -1599,6 +1615,8 @@
   });
 
   function toggleMusic() {
+    if (MUS.on) { musStop(); toast('音乐已暂停'); return; }
+    if (musicTrackEl.value && musicTrackEl.value !== 'none') { musPlay(musicTrackEl.value); toast('音乐播放中'); return; }
     if (!musicReady) { musicInput.click(); return; }
     if (musicEl.paused) { musicEl.play(); musicBtn.classList.add('on'); musicBtn.textContent = '⏸ 暂停音乐'; }
     else { musicEl.pause(); musicBtn.classList.remove('on'); musicBtn.textContent = '♪ 上传音乐'; }
@@ -1607,7 +1625,126 @@
 
   document.getElementById('volume').addEventListener('input', function () {
     musicEl.volume = this.value / 100;
+    if (MUS.gain) { try { MUS.gain.gain.setTargetAtTime((this.value / 100) * 0.30, AC.currentTime, 0.08); } catch (e) {} }
     document.getElementById('volVal').textContent = this.value + '%';
+  });
+
+
+  /* ================= 内置合成背景音乐（公共领域旋律，实时合成，无外链） ================= */
+  var MUS = { on: false, track: 'none', timer: null, next: 0, step: 0, gain: null };
+  window.__MUS = MUS; window.__AC = function () { return AC; };
+  var N = { C4:60, D4:62, E4:64, F4:65, G4:67, A4:69, B4:71, C5:72, D5:74, E5:76, F5:77, G5:79, A5:81, B5:83, C6:84 };
+  var TRACKS = {
+    // 每首：bpm + 旋律 [音高, 拍数] + 长音和声 [起始拍, 时长, [音...]]
+    box: { bpm: 66, notes: [
+      [N.G5,1],[N.E5,1],[N.C5,2],[N.D5,1],[N.E5,1],[N.G5,2],
+      [N.A5,1],[N.G5,1],[N.E5,2],[N.D5,1],[N.C5,1],[N.D5,2],
+      [N.E5,1],[N.G5,1],[N.C6,2],[N.B5,1],[N.A5,1],[N.G5,2],
+      [N.E5,1],[N.D5,1],[N.C5,4]
+    ], pad: [[0,4,[48,55]],[4,4,[43,50]],[8,4,[45,52]],[12,4,[41,48]]], loop: 16 },
+    jingle: { bpm: 108, notes: [
+      [N.E5,1],[N.E5,1],[N.E5,2],[N.E5,1],[N.E5,1],[N.E5,2],
+      [N.E5,1],[N.G5,1],[N.C5,1.5],[N.D5,.5],[N.E5,4],
+      [N.F5,1],[N.F5,1],[N.F5,1.5],[N.F5,.5],[N.F5,1],[N.E5,1],[N.E5,1],[N.E5,.5],[N.E5,.5],
+      [N.E5,1],[N.D5,1],[N.D5,1],[N.E5,1],[N.D5,2],[N.G5,2]
+    ], pad: [[0,4,[48,55]],[4,4,[48,55]],[8,4,[53,60]],[12,4,[55,62]]], loop: 16 },
+    tannenbaum: { bpm: 92, notes: [
+      [N.D4,1],[N.G4,1],[N.G4,1],[N.A4,1],[N.G4,1],[N.F4,1],[N.E4,2],
+      [N.D4,1],[N.G4,1],[N.G4,1],[N.A4,1],[N.G4,1],[N.F4,1],[N.E4,2],
+      [N.D4,1],[N.G4,1],[N.G4,1],[N.A4,1],[N.B4,1],[N.C5,1],[N.B4,1],[N.A4,1],
+      [N.G4,2],[N.D4,1],[N.E4,1],[N.F4,2],[N.D4,2]
+    ], pad: [[0,4,[43,50]],[4,4,[48,55]],[8,4,[48,55]],[12,4,[43,50]]], loop: 16 },
+    silent: { bpm: 72, notes: [
+      [N.G4,1.5],[N.A4,.5],[N.G4,2],[N.E4,4],
+      [N.G4,1.5],[N.A4,.5],[N.G4,2],[N.E4,4],
+      [N.D5,3],[N.D5,1],[N.B4,4],
+      [N.C5,3],[N.C5,1],[N.G4,4],
+      [N.A4,3],[N.A4,1],[N.C5,2],[N.B4,2],
+      [N.A4,1.5],[N.G4,.5],[N.E4,2],[N.G4,1.5],[N.A4,.5],[N.G4,2],[N.E4,4]
+    ], pad: [[0,4,[48,55]],[4,4,[48,55]],[8,4,[50,57]],[12,4,[48,55]],[16,4,[45,52]],[20,4,[48,55]]], loop: 24 },
+    wish: { bpm: 116, notes: [
+      [N.D5,1],[N.G4,1],[N.G4,1],[N.A4,1],[N.G4,1],[N.F4,1],[N.E4,2],
+      [N.D5,1],[N.G4,1],[N.G4,1],[N.A4,1],[N.G4,1],[N.F4,1],[N.E4,2],
+      [N.D5,1],[N.G4,1],[N.G4,1],[N.A4,1],[N.G4,1],[N.F4,1],[N.E4,2],
+      [N.D5,1],[N.G4,1],[N.G4,1],[N.A4,1],[N.G4,1],[N.F4,1],[N.E4,2]
+    ], pad: [[0,4,[43,50]],[4,4,[43,50]],[8,4,[48,55]],[12,4,[43,50]]], loop: 16 }
+  };
+
+  function musStop() {
+    MUS.on = false;
+    if (MUS.timer) { clearInterval(MUS.timer); MUS.timer = null; }
+    if (MUS.gain) { try { MUS.gain.gain.cancelScheduledValues(AC.currentTime); MUS.gain.gain.setTargetAtTime(0.0001, AC.currentTime, 0.15); } catch (e) {} }
+  }
+
+  function musPlay(trackKey) {
+    var t = TRACKS[trackKey];
+    if (!t) { musStop(); return; }
+    ensureAudio();
+    if (!AC) return;
+    musStop();
+    MUS.track = trackKey;
+    MUS.gain = AC.createGain();
+    MUS.gain.gain.value = (parseInt(document.getElementById('volume').value, 10) / 100) * 0.30;
+    MUS.gain.connect(AC.destination);
+    MUS.on = true;
+    MUS.next = AC.currentTime + 0.1;
+    MUS.step = 0;
+    scheduleAhead();
+    MUS.timer = setInterval(scheduleAhead, 120);
+  }
+
+  function musVoice(freq, when, dur, vol, type) {
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || 'sine';
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(vol, when + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    o.connect(g); g.connect(MUS.gain);
+    o.start(when); o.stop(when + dur + 0.05);
+  }
+  function hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+  function scheduleAhead() {
+    if (!MUS.on || !AC) return;
+    var t = TRACKS[MUS.track];
+    if (!t) return;
+    var beat = 60 / t.bpm;
+    while (MUS.next < AC.currentTime + 0.6) {
+      var idx = MUS.step % t.loop;
+      // 本拍要不要发旋律音
+      var acc = 0, hit = null;
+      for (var i = 0; i < t.notes.length; i++) {
+        if (Math.abs(acc - idx) < 0.001) { hit = t.notes[i]; break; }
+        acc += t.notes[i][1];
+      }
+      if (hit) {
+        var len = Math.max(0.22, hit[1] * beat * 1.25);
+        musVoice(hz(hit[0]), MUS.next, len, 0.5, 'sine');
+        musVoice(hz(hit[0]) * 2, MUS.next, len * 0.7, 0.14, 'sine');
+        musVoice(hz(hit[0]) * 3, MUS.next, len * 0.4, 0.05, 'triangle');
+      }
+      // 和声铺底
+      for (var k = 0; k < t.pad.length; k++) {
+        var pd = t.pad[k];
+        if (Math.abs(pd[0] - idx) < 0.001) {
+          for (var q = 0; q < pd[2].length; q++) {
+            musVoice(hz(pd[2][q]), MUS.next, pd[1] * beat * 1.05, 0.18, 'triangle');
+          }
+        }
+      }
+      MUS.step++;
+      MUS.next += beat;
+      if (MUS.step > 100000) MUS.step = 0;
+    }
+  }
+
+  var musicTrackEl = document.getElementById('musicTrack');
+  musicTrackEl.addEventListener('change', function () {
+    MUS.track = this.value;
+    if (this.value === 'none') { musStop(); toast('已关闭内置音乐'); }
+    else { if (musicEl && !musicEl.paused) { musicEl.pause(); musicReady = false; musicBtn.classList.remove('on'); musicBtn.textContent = '♪ 上传自己的音乐'; } musPlay(this.value); toast('正在播放：' + musicTrackEl.options[musicTrackEl.selectedIndex].text); }
+    saveConfig(true);
   });
 
   function replayIntro() {
@@ -1616,8 +1753,19 @@
   }
   document.getElementById('replayIntro').addEventListener('click', function () { replayIntro(); });
 
+  var _musicArmed = false;
+  function armMusic() {
+    if (_musicArmed) return;
+    _musicArmed = true;
+    var v = MUS.track;
+    if (v && v !== 'none' && TRACKS[v] && !MUS.on) musPlay(v);
+  }
+  window.addEventListener('pointerdown', armMusic, { once: true });
+  window.addEventListener('keydown', armMusic, { once: true });
+
   document.getElementById('resetAll').addEventListener('click', function () {
     photos = []; photoPoints = null; cardIdx = 0; cardDip = 0; cardTimer = 0; pickedCard = null; floaters.length = 0;
+    musStop(); document.getElementById('musicTrack').value = 'none'; MUS.track = 'none';
     musicEl.pause(); musicEl.removeAttribute('src'); musicReady = false;
     musicBtn.classList.remove('on'); musicBtn.textContent = '♪ 上传音乐';
     greet = 'happy 郭郭蛋'; greetInput.value = greet;
