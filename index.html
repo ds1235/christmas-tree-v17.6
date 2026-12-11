@@ -213,7 +213,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v18.1</div>
+  <div class="panelfoot">粒子圣诞树 v18.2</div>
 </aside>
 
 <div class="topright">
@@ -230,7 +230,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v18.1</span>
+  <span class="ver">v18.2</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -1120,6 +1120,7 @@
 
   var MP = { ready: false, loading: false, rec: null, lastRun: 0, cand: '', candAt: 0, firedAt: 0, hand: null };
   window.__MP = MP;
+  window.__ensureModel = function () { return ensureModel(); };
 
   function loadGestureModel(delegate) {
     return import('./mp/vision_bundle.js').then(function (V) {
@@ -1133,11 +1134,46 @@
     });
   }
 
+  var ASSETS = [
+    ['./mp/vision_bundle.js', 136870],
+    ['./mp/wasm/vision_wasm_internal.wasm', 9423986],
+    ['./models/gesture_recognizer.task', 8373440]
+  ];
+
+  function warmAssets() {
+    var total = 0, i;
+    for (i = 0; i < ASSETS.length; i++) total += ASSETS[i][1];
+    var done = 0;
+    var chain = Promise.resolve();
+    ASSETS.forEach(function (item) {
+      chain = chain.then(function () {
+        return fetch(item[0]).then(function (res) {
+          if (!res.body || !res.body.getReader) { done += item[1]; return null; }
+          var reader = res.body.getReader(), n = 0;
+          function pump() {
+            return reader.read().then(function (r) {
+              if (r.done) { done += n; return null; }
+              n += r.value.length;
+              var pct = Math.min(99, Math.round((done + n) / total * 100));
+              setGestureUI('asking', '正在加载手势模型 ' + pct + '%（首次约 18MB）', '加载中');
+              return pump();
+            });
+          }
+          return pump();
+        }).catch(function () { done += item[1]; return null; });
+      });
+    });
+    return chain;
+  }
+
   function ensureModel() {
     if (MP.ready || MP.loading) return Promise.resolve(MP.ready);
     MP.loading = true;
     setGestureUI('asking', '正在加载手势模型…', '加载中');
-    return loadGestureModel('GPU')
+    return warmAssets()
+      .then(function () { setGestureUI('asking', '正在初始化手势引擎…', '加载中'); })
+      .catch(function () {})
+      .then(function () { return loadGestureModel('GPU'); })
       .catch(function () { return loadGestureModel('CPU'); })
       .then(function (rec) {
         MP.rec = rec; MP.ready = true; MP.loading = false;
@@ -1272,6 +1308,36 @@
     else if (e.key === 'x' || e.key === 'X') setMode('photo');
     else if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hideui');
   });
+
+  /* ================= 离线缓存与预加载 ================= */
+  var preloaded = false;
+  function idlePreload() {
+    if (preloaded) return;
+    preloaded = true;
+    try {
+      var c = navigator.connection || {};
+      if (c.saveData) return;
+      if (c.effectiveType && !/4g|5g|wifi/i.test(c.effectiveType)) return;
+    } catch (e) {}
+    setTimeout(function () {
+      for (var i = 0; i < ASSETS.length; i++) {
+        try { fetch(ASSETS[i][0]).catch(function () {}); } catch (e) {}
+      }
+    }, 1200);
+  }
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        navigator.serviceWorker.register('./sw.js');
+      }, 600);
+    });
+  } else {
+    window.addEventListener('load', idlePreload);
+  }
+
+  window.addEventListener('pointerdown', idlePreload, { once: true });
+  setTimeout(idlePreload, 12000);
 
   /* ================= 启动 ================= */
   window.addEventListener('resize', resize);
