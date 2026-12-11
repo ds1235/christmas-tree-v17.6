@@ -143,7 +143,7 @@
 
   <section>
     <label>祝福语</label>
-    <input type="text" id="greet" value="Happy Every Day" maxlength="28">
+    <input type="text" id="greet" value="happy 郭郭蛋" maxlength="28">
     <label>字体风格</label>
     <select id="fontStyle">
       <option value="brush">书法碑帖</option>
@@ -217,7 +217,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v19.5</div>
+  <div class="panelfoot">粒子圣诞树 v19.6</div>
 </aside>
 
 <div class="topright">
@@ -234,7 +234,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v19.5</span>
+  <span class="ver">v19.6</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -336,7 +336,7 @@
   /* ================= 照片 → 粒子坐标 ================= */
   var photoPoints = null, photos = [], curImg = null, photoK = 0;
   var cardIdx = 0, cardDip = 0, cardTimer = 0, photoOpened = false;
-  var picked = -1, pickK = 0;
+  var pickedCard = null, pickK = 0;
 
   function makeCard(img, h) {
     var w = Math.round(h * 0.86);
@@ -443,6 +443,7 @@
     if (!floaters.length || photoK < 0.03) return;
     for (var i = 0; i < floaters.length; i++) {
       var f = floaters[i];
+      if (f === pickedCard) continue;
       var dy = Math.sin(t * 0.9 + f.ph) * 14;
       var q = project({ x: f.bx, y: f.by + dy, z: f.bz });
       var h = f.size * q.s * 0.9;
@@ -460,46 +461,49 @@
 
   function pickToggle() {
     if (!photos.length) { toast('先上传照片'); return; }
-    if (picked >= 0) { picked = -1; toast('放回照片'); return; }
+    if (pickedCard) { pickedCard = null; toast('放回照片'); return; }
     if (mode !== 'photo') setMode('photo', true);
-    picked = cardIdx % photos.length;
+    buildFloatersIfEmpty();
+    if (!floaters.length) { toast('先张开手掌炸开'); return; }
+
+    // 手在哪捏就摘哪张；没有手部位置就取最靠中间的一张
+    var hx = MP.hand ? MP.hand.x * W : W / 2;
+    var hy = MP.hand ? MP.hand.y * H : H / 2;
+    var best = null, bd = 1e9;
+    for (var i = 0; i < floaters.length; i++) {
+      var q = project({ x: floaters[i].bx, y: floaters[i].by, z: floaters[i].bz });
+      var d = Math.hypot(q.sx - hx, q.sy - hy);
+      if (d < bd) { bd = d; best = floaters[i]; }
+    }
+    pickedCard = best;
     toast('摘取一张 · 再捏一下放回');
   }
 
+  function buildFloatersIfEmpty() {
+    if (!floaters.length) buildFloaters();
+  }
+
   function drawPicked(t) {
-    var cur = photos[picked];
-    if (!cur || !cur.big) return;
+    var f = pickedCard;
+    if (!f) return;
     var k = clamp(pickK, 0, 1);
     var ease = 1 - Math.pow(1 - k, 3);
-    var ar = (cur.img.width || 1) / (cur.img.height || 1);
-    var maxH = Math.min(H * 0.5, W * 0.62, 460);
-    var maxW = W * 0.5;
-    var ch = maxH, cw = ch * ar;
-    if (cw > maxW) { cw = maxW; ch = cw / ar; }
-    var bord = Math.max(6, cw * 0.05);
-    var bw = cw + bord * 2, bh = ch + bord * 2;
-    var sc = (0.55 + 0.45 * ease) * (1 + 0.04 * Math.sin(ease * Math.PI));
+    var dy = Math.sin(t * 1.1 + f.ph) * 6;
+    var q = project({ x: f.bx, y: f.by + dy, z: f.bz });
+    var h = f.size * q.s * 0.9;
+    var grow = 1 + 2.3 * ease;
+    var w2 = h * 0.86 * grow, h2 = h * grow;
 
     ctx.save();
-    ctx.globalAlpha = clamp(k * 1.4, 0, 1);
-    ctx.translate(cx, cy - H * 0.02 + Math.sin(t * 1.1) * 5);
-    ctx.rotate(Math.sin(t * 0.6) * 0.02 + (1 - ease) * 0.25);
-    ctx.scale(sc, sc);
+    ctx.globalAlpha = clamp(0.25 + 0.75 * k, 0, 1);
+    ctx.translate(q.sx, q.sy);
+    ctx.rotate(f.rot + Math.sin(t * 0.6 + f.ph) * 0.1);
 
-    ctx.shadowColor = 'rgba(0,0,0,0.6)';
-    ctx.shadowBlur = Math.min(50, bw * 0.24);
-    ctx.shadowOffsetY = bh * 0.05;
-    rrect(-bw / 2, -bh / 2, bw, bh, Math.max(5, bw * 0.018));
-    ctx.fillStyle = '#fffdf7';
-    ctx.fill();
-    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-
-    ctx.save();
-    rrect(-cw / 2, -ch / 2, cw, ch, Math.max(2, cw * 0.008));
-    ctx.clip();
-    var iw = cur.big.width, ih = cur.big.height, rs = Math.max(cw / iw, ch / ih);
-    ctx.drawImage(cur.big, -cw / 2 + (cw - iw * rs) / 2, -ch / 2 + (ch - ih * rs) / 2, iw * rs, ih * rs);
-    ctx.restore();
+    ctx.shadowColor = 'rgba(255,205,120,' + (0.5 * k).toFixed(2) + ')';
+    ctx.shadowBlur = 26 * k;
+    ctx.drawImage(f.card, -w2 / 2, -h2 / 2, w2, h2);
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
     ctx.restore();
   }
 
@@ -694,7 +698,7 @@
       S.zoom += (S.zoomTarget - S.zoom) * Math.min(1, dt * 8);
       photoK += ((mode === 'photo' ? 1 : 0) - photoK) * Math.min(1, dt * (mode === 'photo' ? 4.2 : 6));
       cardDip = Math.max(0, cardDip - dt * 2.6);
-      pickK += ((picked >= 0 ? 1 : 0) - pickK) * Math.min(1, dt * 7);
+      pickK += ((pickedCard ? 1 : 0) - pickK) * Math.min(1, dt * 7);
 
       var k = 1 - Math.exp(-dt * (mode === 'burst' ? 3.2 : (mode === 'photo' ? 4.6 : 11)));
       for (var i = 0; i < P.length; i++) {
@@ -729,7 +733,7 @@
   }
 
   /* ================= 文案 ================= */
-  var greet = 'Happy Every Day';
+  var greet = 'happy 郭郭蛋';
   var textColor = '#f5d98f';
   var textScale = 1;
   var fontStyle = 'brush';
@@ -1053,7 +1057,7 @@
     ctx.fill();
 
     if (showTop) {
-      var rr3 = 18 * k * pulse;
+      var rr3 = 13 * k * pulse;
       ctx.globalCompositeOperation = 'source-over';
       ctx.save();
       ctx.beginPath(); ctx.arc(0, 0, rr3, 0, TAU); ctx.clip();
@@ -1309,10 +1313,10 @@
   document.getElementById('replayIntro').addEventListener('click', function () { replayIntro(); });
 
   document.getElementById('resetAll').addEventListener('click', function () {
-    photos = []; photoPoints = null; cardIdx = 0; cardDip = 0; cardTimer = 0;
+    photos = []; photoPoints = null; cardIdx = 0; cardDip = 0; cardTimer = 0; pickedCard = null; floaters.length = 0;
     musicEl.pause(); musicEl.removeAttribute('src'); musicReady = false;
     musicBtn.classList.remove('on'); musicBtn.textContent = '♪ 上传音乐';
-    greet = 'Happy Every Day'; greetInput.value = greet;
+    greet = 'happy 郭郭蛋'; greetInput.value = greet;
     density = 1; denEl.value = 100; document.getElementById('denVal').textContent = '100%';
     dustLevel = 0.6; dustEl.value = 60; document.getElementById('dustVal').textContent = '60%';
     spinSpeed = 0.3; spinEl.value = 30; document.getElementById('spinVal').textContent = '30';
@@ -1412,7 +1416,7 @@
     var g = GESTURES[name];
     if (!g) return false;
     if (g.act === 'burst') setMode('burst');
-    else if (g.act === 'tree') { picked = -1; setMode('tree'); }
+    else if (g.act === 'tree') { pickedCard = null; setMode('tree'); }
     else if (g.act === 'theme') cycleTheme();
     else if (g.act === 'photo') {
       if (!photos.length) { setMode('burst'); gTip.textContent = '张开手掌 · 散成满天星（传照片后这里撒照片）'; return true; }
