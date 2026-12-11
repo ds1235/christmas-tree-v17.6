@@ -136,6 +136,13 @@
   .phcell img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
   .phcell .del { position:absolute; top:2px; right:2px; width:16px; height:16px; line-height:14px; text-align:center; border-radius:50%; background:rgba(0,0,0,.62); color:#ffd9d9; font-size:11px; cursor:pointer; border:1px solid rgba(255,255,255,.25); z-index:2; }
   .phcell .idx { position:absolute; left:3px; bottom:1px; font-size:9px; color:#fff; text-shadow:0 1px 2px #000; opacity:.7; }
+  .modalbox { position:fixed; inset:0; z-index:60; display:none; align-items:center; justify-content:center; padding:22px; background:rgba(0,0,0,.62); backdrop-filter:blur(3px); }
+  .modalbox.show { display:flex; }
+  .mcard { max-width:330px; width:100%; padding:20px 18px 16px; border-radius:16px; border:1px solid rgba(245,217,143,.28);
+    background:linear-gradient(180deg, rgba(30,26,18,.98), rgba(16,14,10,.98)); color:#f3e7c9; font-size:13px; line-height:1.75; }
+  .mcard h4 { margin:0 0 10px; font-size:15px; color:#f5d98f; font-weight:600; }
+  .mcard p { margin:0 0 14px; opacity:.9; }
+  .mcard .btn { width:100%; }
 </style>
 </head>
 <body>
@@ -245,6 +252,7 @@
     <div class="grid2">
       <button class="btn" id="shareLink" type="button" style="grid-column:span 2">🔗 复制分享链接</button>
       <button class="btn" id="saveAsHtml" type="button">⬇ 存成网页</button>
+      <button class="btn" id="saveAsHtml2" type="button" style="grid-column:span 2">📤 存到指定位置（分享面板）</button>
       <button class="btn" id="saveCfg" type="button">💾 保存</button>
       <button class="btn" id="applyCfg" type="button">↺ 载入</button>
       <button class="btn" id="exportCfg" type="button">⬇ 配置</button>
@@ -254,7 +262,7 @@
     <div class="panelfoot" id="cfgState" style="padding:8px 0 0;opacity:.7">保存后下次打开自动恢复（祝福语/字体/颜色/音量/密度/转速/配色）</div>
   </section>
   <input type="file" id="cfgFile" accept="application/json,.json" hidden>
-  <div class="panelfoot">粒子圣诞树 v20.9</div>
+  <div class="panelfoot">粒子圣诞树 v21.0</div>
 </aside>
 
 <div class="topright">
@@ -271,10 +279,17 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v20.9</span>
+  <span class="ver">v21.0</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
+<div id="saveTip" class="modalbox">
+  <div class="mcard">
+    <h4>怎么把文件存到你自己选的位置</h4>
+    <p id="saveTipText"></p>
+    <button class="btn" id="saveTipClose" type="button">知道了</button>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <input type="file" id="photoInput" accept="image/*" multiple hidden>
@@ -1320,6 +1335,71 @@
     toast(ok ? '链接已复制 · 发给对方点开即可' : '链接已生成，长按上面那行复制');
   });
 
+  // 三种保存方式：系统另存为（可选目录）→ 系统分享面板（iPhone 可「存储到文件」）→ 普通下载
+  function saveHtmlSmart(out, tip) {
+    var name = '我的圣诞树.html';
+    if (window.showSaveFilePicker) {
+      window.showSaveFilePicker({
+        suggestedName: name,
+        types: [{ description: '网页文件', accept: { 'text/html': ['.html'] } }]
+      }).then(function (handle) {
+        return handle.createWritable().then(function (w) {
+          return w.write(new Blob([out], { type: 'text/html;charset=utf-8' })).then(function () { return w.close(); });
+        }).then(function () { toast('已保存到你选的位置 · ' + tip); });
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') { toast('已取消保存'); return; }
+        shareOrDownload(out, tip);
+      });
+      return;
+    }
+    shareOrDownload(out, tip);
+  }
+
+  function shareOrDownload(out, tip) {
+    var name = '我的圣诞树.html';
+    try {
+      var file = new File([out], name, { type: 'text/html' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: name }).then(function () {
+          toast('已交给系统保存 · ' + tip);
+        }).catch(function (err) {
+          if (err && err.name === 'AbortError') { toast('已取消'); return; }
+          downloadHtml(out);
+          toast('已下载 · 去「文件 → 下载」找 · ' + tip);
+        });
+        return;
+      }
+    } catch (e) {}
+    downloadHtml(out);
+    saveTipModal();
+    toast('已下载 · 去「文件 → 下载」找 · ' + tip);
+  }
+
+  function saveTipModal() {
+    var ua = navigator.userAgent || '';
+    var txt = document.getElementById('saveTipText');
+    if (/iPhone|iPad|iPod/i.test(ua)) {
+      txt.innerHTML = '这个 App 里的浏览器不让网页指定保存位置。<br><br>' +
+        '① 点右上角的「···」或「分享」→ 选「在 Safari 中打开」；<br>' +
+        '② 在 Safari 里再点「⬇ 存成网页」，会弹出系统面板，选「存储到文件」，自己挑文件夹；<br>' +
+        '③ 也可以点「📤 存到指定位置（分享面板）」一个键直接走系统分享。';
+    } else if (/Android/i.test(ua)) {
+      txt.innerHTML = '当前浏览器不支持网页指定保存位置。<br><br>' +
+        '① 用 Chrome 打开本页，再点「⬇ 存成网页」，会弹系统「另存为」；<br>' +
+        '② 或者去「文件管理 → 下载（Download）」里找 我的圣诞树.html。';
+    } else {
+      txt.innerHTML = '当前浏览器不支持网页指定保存位置。<br><br>' +
+        '用 Chrome / Edge 打开本页再点「⬇ 存成网页」，会弹出系统「另存为」对话框，可以自己挑目录。';
+    }
+    document.getElementById('saveTip').classList.add('show');
+  }
+  document.getElementById('saveTipClose').addEventListener('click', function () {
+    document.getElementById('saveTip').classList.remove('show');
+  });
+  document.getElementById('saveTip').addEventListener('click', function (e) {
+    if (e.target === this) this.classList.remove('show');
+  });
+
   function downloadHtml(out) {
     var blob = new Blob([out], { type: 'text/html;charset=utf-8' });
     var a = document.createElement('a');
@@ -1329,9 +1409,24 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
   }
 
-  document.getElementById('saveAsHtml').addEventListener('click', function () {
+  document.getElementById('saveAsHtml2').addEventListener('click', function () {
     toast('正在生成网页文件…');
-    fetch(location.href.split('#')[0].split('?')[0] + '?t=' + Date.now())
+    buildHtmlText().then(function (r) {
+      var name = '我的圣诞树.html';
+      try {
+        var file = new File([r.out], name, { type: 'text/html' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: name }).then(function () { toast('已交给系统 · 选「存储到文件」自己挑位置'); })
+            .catch(function () { toast('这台设备没有分享面板，请用左边的「存成网页」'); });
+          return;
+        }
+      } catch (e) {}
+      toast('这台设备不支持选位置，只能用「存成网页」下载');
+    });
+  });
+
+  function buildHtmlText() {
+    return fetch(location.href.split('#')[0].split('?')[0] + '?t=' + Date.now())
       .then(function (r) { return r.text(); })
       .then(function (html) {
         var cfg = JSON.stringify(collectConfig());
@@ -1339,27 +1434,14 @@
         var imgs = photos.map(function (p) { return p.data || p.url; }).filter(Boolean);
         out = out.replace('window.__PHOTOS__ = null;', 'window.__PHOTOS__ = ' + JSON.stringify(imgs) + ';');
         var mb = (new Blob([out]).size / 1048576).toFixed(1);
-        var tip = '原图画质 · ' + photos.length + ' 张 · ' + mb + 'MB';
+        return { out: out, tip: '原图画质 · ' + photos.length + ' 张 · ' + mb + 'MB' };
+      });
+  }
 
-        // 桌面版 Chrome / Edge / 安卓 Chrome：弹出系统「另存为」，自己选目录和文件名
-        if (window.showSaveFilePicker) {
-          window.showSaveFilePicker({
-            suggestedName: '我的圣诞树.html',
-            types: [{ description: '网页文件', accept: { 'text/html': ['.html'] } }]
-          }).then(function (handle) {
-            return handle.createWritable().then(function (w) {
-              return w.write(new Blob([out], { type: 'text/html;charset=utf-8' })).then(function () { return w.close(); });
-            }).then(function () { toast('已保存到你选的位置 · ' + tip); });
-          }).catch(function (err) {
-            if (err && err.name === 'AbortError') { toast('已取消保存'); return; }
-            downloadHtml(out);
-            toast('已下载到默认下载文件夹 · ' + tip);
-          });
-          return;
-        }
-        downloadHtml(out);
-        toast('已下载到默认下载文件夹 · ' + tip);
-      })
+  document.getElementById('saveAsHtml').addEventListener('click', function () {
+    toast('正在生成网页文件…');
+    buildHtmlText()
+      .then(function (r) { saveHtmlSmart(r.out, r.tip); })
       .catch(function () { toast('生成失败，请检查网络'); });
   });
 
