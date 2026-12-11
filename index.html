@@ -330,7 +330,7 @@
   }
 
   /* ================= 照片 → 粒子坐标 ================= */
-  var photoPoints = null, photos = [];
+  var photoPoints = null, photos = [], curImg = null, photoK = 0;
 
   function samplePhoto(img) {
     var S = Math.max(24, Math.min(64, Math.round(Math.sqrt(TOTAL * 1.12))));
@@ -366,9 +366,12 @@
       P[i].px = q.x + rand(-1.2, 1.2);
       P[i].py = q.y + rand(-1.2, 1.2);
       P[i].pz = 0;
-      P[i].tr = q.r; P[i].tg = q.g; P[i].tb = q.b;
-      P[i].tsize = rand(2.6, 3.6);
-      P[i].shape = 0;
+      P[i].tr = q.r * 0.86 + 255 * 0.14;
+      P[i].tg = q.g * 0.86 + 255 * 0.14;
+      P[i].tb = q.b * 0.86 + 255 * 0.14;
+      P[i].tsize = rand(4.2, 8.4);
+      P[i].shape = 2;
+      P[i].trot = rand(-0.9, 0.9);
     }
     return true;
   }
@@ -388,7 +391,8 @@
         p.shape = Math.random() < 0.34 ? 1 : 0;
       }
     }
-    if (!silent) toast(m === 'tree' ? '聚合中 · 回到圣诞树' : (m === 'burst' ? '散开中' : '切换图片 · 粒子成像'));
+    if (m === 'photo' && photoPoints) applyPhotoPoints(photoPoints);
+    if (!silent) toast(m === 'tree' ? '聚合中 · 回到圣诞树' : (m === 'burst' ? '散开中' : '照片浮现 · 撒成满天星'));
   }
 
   /* ================= 环境 ================= */
@@ -532,6 +536,7 @@
         if (Math.abs(S.velY) < 0.01) S.velY = 0;
       }
       S.zoom += (S.zoomTarget - S.zoom) * Math.min(1, dt * 8);
+      photoK += ((mode === 'photo' ? 1 : 0) - photoK) * Math.min(1, dt * (mode === 'photo' ? 4.2 : 6));
 
       var k = 1 - Math.exp(-dt * (mode === 'burst' ? 3.2 : 4.6));
       for (var i = 0; i < P.length; i++) {
@@ -539,7 +544,7 @@
         var tx, ty2, tz;
         if (mode === 'tree') { tx = p.hx; ty2 = p.hy; tz = p.hz; }
         else if (mode === 'burst') { tx = p.bx; ty2 = p.by; tz = p.bz; }
-        else { tx = p.px; ty2 = p.py; tz = p.pz; }
+        else { tx = p.bx * 1.04; ty2 = p.by * 1.02 - 24; tz = p.bz * 1.04; }
         p.x += (tx - p.x) * k;
         p.y += (ty2 - p.y) * k;
         p.z += (tz - p.z) * k;
@@ -683,7 +688,19 @@
         ctx.restore();
       }
 
-      if (p.shape === 1) {
+      if (p.shape === 2) {
+        ctx.save();
+        ctx.translate(it.sx, it.sy);
+        ctx.rotate(p.trot || 0);
+        ctx.globalAlpha *= 0.92;
+        ctx.fillStyle = col;
+        ctx.fillRect(-s * 0.5, -s * 0.5, s, s);
+        ctx.globalAlpha *= 0.9;
+        ctx.strokeStyle = 'rgba(255,252,240,0.75)';
+        ctx.lineWidth = Math.max(0.6, s * 0.13);
+        ctx.strokeRect(-s * 0.5, -s * 0.5, s, s);
+        ctx.restore();
+      } else if (p.shape === 1) {
         ctx.save();
         ctx.translate(it.sx, it.sy);
         ctx.rotate(p.rot + t * p.rotSpd);
@@ -706,6 +723,8 @@
       }
       ctx.globalAlpha = 1;
     }
+
+    if (photoK > 0.02) drawPhotoCard(t);
 
     // 顶部星（开场时点亮）
     var starK = INTRO.active ? clamp((INTRO.t - 1.15) / 0.7, 0, 1) : 1;
@@ -756,6 +775,73 @@
     }
 
     if (shaking) ctx.restore();
+  }
+
+  function rrect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawPhotoCard(t) {
+    if (!curImg || photoK < 0.02) return;
+    var k = clamp(photoK, 0, 1);
+    var ease = 1 - Math.pow(1 - k, 3);
+    var ar = (curImg.width || 1) / (curImg.height || 1);
+    var maxH = Math.min(H * 0.36, W * 0.5, 400);
+    var maxW = W * 0.32;
+    var ch = maxH, cw = ch * ar;
+    if (cw > maxW) { cw = maxW; ch = cw / ar; }
+    var bord = Math.max(6, cw * 0.05);
+    var bw = cw + bord * 2, bh = ch + bord * 2;
+    var sc = (0.72 + 0.28 * ease) * (1 + 0.05 * Math.sin(ease * Math.PI));
+
+    ctx.save();
+    ctx.globalAlpha = clamp(k * 1.35, 0, 1);
+    ctx.translate(cx, cy - H * 0.03);
+    ctx.rotate(Math.sin(t * 0.55) * 0.02 + (1 - ease) * 0.14);
+    ctx.scale(sc, sc);
+
+    // 背面光晕
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    var g = ctx.createRadialGradient(0, 0, 0, 0, 0, Math.max(bw, bh) * 0.8);
+    g.addColorStop(0, 'rgba(255,226,160,0.30)');
+    g.addColorStop(0.55, 'rgba(255,200,110,0.10)');
+    g.addColorStop(1, 'rgba(255,180,80,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, Math.max(bw, bh) * 0.8, 0, TAU); ctx.fill();
+    ctx.restore();
+
+    // 白框
+    ctx.shadowColor = 'rgba(0,0,0,0.62)';
+    ctx.shadowBlur = Math.min(46, bw * 0.22);
+    ctx.shadowOffsetY = bh * 0.045;
+    rrect(-bw / 2, -bh / 2, bw, bh, Math.max(5, bw * 0.018));
+    ctx.fillStyle = '#fffdf7';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    // 照片
+    ctx.save();
+    rrect(-cw / 2, -ch / 2, cw, ch, Math.max(2, cw * 0.008));
+    ctx.clip();
+    var iw = curImg.width, ih = curImg.height, rs = Math.max(cw / iw, ch / ih);
+    ctx.drawImage(curImg, -cw / 2 + (cw - iw * rs) / 2, -ch / 2 + (ch - ih * rs) / 2, iw * rs, ih * rs);
+    ctx.restore();
+
+    // 顶部高光
+    ctx.globalAlpha *= 0.18;
+    ctx.fillStyle = '#ffffff';
+    rrect(-bw / 2, -bh / 2, bw, bh * 0.18, Math.max(4, bw * 0.016));
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawStar(x, y, k, t) {
@@ -971,6 +1057,7 @@
     var img = new Image();
     img.onload = function () {
       photos.push(url);
+      curImg = img;
       var pts = samplePhoto(img);
       photoPoints = pts;
       applyPhotoPoints(pts);
