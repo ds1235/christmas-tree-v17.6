@@ -194,10 +194,13 @@
       <span class="spacer"></span>
     </div>
     <div class="glegend">
-      <div><b>✋ 张开手掌</b>散成满天星</div>
+      <div><b>✋ 张开手掌</b>照片撒开成满天星</div>
       <div><b>✊ 握拳</b>聚合成树</div>
+      <div><b>☝️ 食指朝上</b>换下一张照片</div>
+      <div><b>👇 拇指向下</b>换上一张照片</div>
       <div><b>✌️ 比 V</b>换一套配色</div>
-      <div><b>☝️ 食指朝上</b>切成照片</div>
+      <div><b>👍 点赞</b>开 / 关音乐</div>
+      <div><b>🤟 比心</b>重播开场爆炸</div>
       <div><b>👋 手掌移动</b>转动视角</div>
     </div>
   </section>
@@ -213,7 +216,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v18.4</div>
+  <div class="panelfoot">粒子圣诞树 v19.0</div>
 </aside>
 
 <div class="topright">
@@ -230,7 +233,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v18.4</span>
+  <span class="ver">v19.0</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -331,7 +334,7 @@
 
   /* ================= 照片 → 粒子坐标 ================= */
   var photoPoints = null, photos = [], curImg = null, photoK = 0;
-  var cardIdx = 0, cardDip = 0, cardTimer = 0, CARD_EVERY = 5.0;
+  var cardIdx = 0, cardDip = 0, cardTimer = 0, CARD_EVERY = 4.0, photoOpened = false;
 
   function makeThumb(img, size, cover) {
     var w = size, h = size;
@@ -405,6 +408,13 @@
     cardTimer = 0;
   }
 
+  function prevPhoto() {
+    if (photos.length < 2) return;
+    cardIdx = (cardIdx - 1 + photos.length) % photos.length;
+    cardDip = 1;
+    cardTimer = 0;
+  }
+
   function setMode(m, silent) {
     if (m === 'photo' && !photoPoints) { toast('先上传一张照片，再切换'); return; }
     if (m === 'photo' && mode === 'photo' && photos.length > 1) {
@@ -425,7 +435,12 @@
         p.shape = Math.random() < 0.34 ? 1 : 0;
       }
     }
-    if (m === 'photo' && photoPoints) applyPhotoPoints(photoPoints);
+    if (m === 'photo' && photoPoints) {
+      applyPhotoPoints(photoPoints);
+      if (photoOpened && photos.length > 1) { cardIdx = (cardIdx + 1) % photos.length; cardDip = 1; }
+      photoOpened = true;
+      cardTimer = 0;
+    }
     if (!silent) toast(m === 'tree' ? '聚合中 · 回到圣诞树' : (m === 'burst' ? '散开中' : ('照片浮现 · 共 ' + photos.length + ' 张，每 5 秒自动换')));
   }
 
@@ -1091,7 +1106,7 @@
   document.getElementById('uploadPhoto').addEventListener('click', openPhotoPicker);
   document.getElementById('managePhoto').addEventListener('click', function () {
     if (!photos.length) { toast('还没有照片，先上传一张'); openPhotoPicker(); return; }
-    toast('已载入 ' + photos.length + ' 张，点「切换图片」换下一张');
+    toast('已载入 ' + photos.length + ' 张，食指朝上换下一张');
     setMode('photo');
   });
   document.getElementById('uploadMusic').addEventListener('click', function () { musicInput.click(); });
@@ -1100,11 +1115,9 @@
   photoInput.addEventListener('change', function () {
     var files = photoInput.files;
     if (!files || !files.length) return;
-    var list = Array.prototype.slice.call(files).slice(0, 9);
-    if (photos.length + list.length > 9) toast('最多 9 张，先清空再传');
-    list = list.slice(0, Math.max(0, 9 - photos.length));
+    var list = Array.prototype.slice.call(files).slice(0, 30);
     var pending = list.length;
-    if (!pending) { toast('已经有 9 张了，点「管理图片」里的重置'); photoInput.value = ''; return; }
+    if (!pending) { photoInput.value = ''; return; }
     photos.length = 0; cardIdx = 0;
     list.forEach(function (f) {
       var url = URL.createObjectURL(f);
@@ -1120,7 +1133,7 @@
           applyPhotoPoints(photoPoints);
           S.rotX = 0;
           setMode('photo', true);
-          toast('已载入 ' + photos.length + ' 张 · 每 5 秒自动换，点「切换图片」也可');
+          toast('已载入 ' + photos.length + ' 张 · 每 4 秒自动换，食指 / 拇指向下也能换');
         }
       };
       img.onerror = function () { if (--pending === 0) toast('图片读取失败，换一张试试'); };
@@ -1155,9 +1168,11 @@
     document.getElementById('volVal').textContent = this.value + '%';
   });
 
-  document.getElementById('replayIntro').addEventListener('click', function () {
+  function replayIntro() {
+    if (mode !== 'tree') setMode('tree', true);
     startIntro();
-  });
+  }
+  document.getElementById('replayIntro').addEventListener('click', function () { replayIntro(); });
 
   document.getElementById('resetAll').addEventListener('click', function () {
     photos = []; photoPoints = null; cardIdx = 0; cardDip = 0; cardTimer = 0;
@@ -1213,6 +1228,7 @@
   var camState = { on: false, stream: null, prev: null, gray: null, cvs: null, ctx: null, last: 0 };
   var gBox = document.getElementById('gestureBox');
   var gTip = document.getElementById('gestureTip');
+  window.__doGesture = null;
   var gBtn = document.getElementById('gestureBtn');
   var gAlt = document.getElementById('gestureAlt');
   var gStatus = 'idle';
@@ -1248,11 +1264,13 @@
   }
 
   var GESTURES = {
-    Open_Palm:   { label: '张开手掌', act: 'burst', tip: '散成满天星' },
+    Open_Palm:   { label: '张开手掌', act: 'photo', tip: '照片撒开成满天星' },
     Closed_Fist: { label: '握拳',     act: 'tree',  tip: '聚合成树' },
     Victory:     { label: '比 V',     act: 'theme', tip: '换一套配色' },
-    Pointing_Up: { label: '食指朝上', act: 'photo', tip: '切换成照片' },
-    Thumb_Up:    { label: '点赞',     act: 'music', tip: '开 / 关音乐' }
+    Pointing_Up: { label: '食指朝上', act: 'next',  tip: '换下一张照片' },
+    Thumb_Down:  { label: '拇指向下', act: 'prev',  tip: '换上一张照片' },
+    Thumb_Up:    { label: '点赞',     act: 'music', tip: '开 / 关音乐' },
+    ILoveYou:    { label: '比心',     act: 'intro', tip: '重播开场爆炸' }
   };
 
   function doGesture(name) {
@@ -1261,11 +1279,24 @@
     if (g.act === 'burst') setMode('burst');
     else if (g.act === 'tree') setMode('tree');
     else if (g.act === 'theme') cycleTheme();
-    else if (g.act === 'photo') setMode('photo');
+    else if (g.act === 'photo') {
+      if (!photos.length) { setMode('burst'); gTip.textContent = '张开手掌 · 散成满天星（传照片后这里撒照片）'; return true; }
+      setMode('photo');
+    }
     else if (g.act === 'music') toggleMusic();
+    else if (g.act === 'next') {
+      if (mode !== 'photo') setMode('photo'); else nextPhoto();
+      gTip.textContent = '换下一张 · 第 ' + (cardIdx + 1) + ' / ' + photos.length + ' 张';
+    }
+    else if (g.act === 'prev') {
+      if (mode !== 'photo') setMode('photo'); else prevPhoto();
+      gTip.textContent = '换上一张 · 第 ' + (cardIdx + 1) + ' / ' + photos.length + ' 张';
+    }
+    else if (g.act === 'intro') { replayIntro(); }
     gTip.textContent = g.label + ' · ' + g.tip;
     return true;
   }
+  window.__doGesture = doGesture;
 
   var MP = { ready: false, loading: false, rec: null, lastRun: 0, cand: '', candAt: 0, firedAt: 0, hand: null };
   window.__MP = MP;
@@ -1385,10 +1416,12 @@
       return dt > dp * 1.1;
     }
     var idx = ext(8, 6), mid = ext(12, 10), ring = ext(16, 14), pink = ext(20, 18);
+    var thumb = ext(4, 3);
     var n = (idx ? 1 : 0) + (mid ? 1 : 0) + (ring ? 1 : 0) + (pink ? 1 : 0);
     if (idx && mid && !ring && !pink) return 'Victory';
     if (idx && !mid && !ring && !pink) return 'Pointing_Up';
     if (n >= 4) return 'Open_Palm';
+    if (n === 0 && thumb) return null;   // 点赞 / 拇指向下：交给模型分类
     if (n === 0) return 'Closed_Fist';
     if (n >= 3 && !(idx && mid)) return 'Open_Palm';
     return null;
