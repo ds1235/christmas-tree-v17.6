@@ -217,7 +217,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v19.3</div>
+  <div class="panelfoot">粒子圣诞树 v19.5</div>
 </aside>
 
 <div class="topright">
@@ -234,7 +234,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v19.3</span>
+  <span class="ver">v19.5</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -519,9 +519,8 @@
 
   function setMode(m, silent) {
     if (m === 'photo' && !photoPoints) { toast('先上传一张照片，再切换'); return; }
-    if (m === 'photo' && mode === 'photo' && photos.length > 1) {
-      nextPhoto();
-      if (!silent) toast('换一张 · 第 ' + (cardIdx + 1) + ' / ' + photos.length + ' 张');
+    if (m === 'photo' && mode === 'photo') {
+      if (!silent) toast('已经散开了 · 捏合可以摘一张照片');
       return;
     }
     mode = m;
@@ -1413,7 +1412,7 @@
     var g = GESTURES[name];
     if (!g) return false;
     if (g.act === 'burst') setMode('burst');
-    else if (g.act === 'tree') setMode('tree');
+    else if (g.act === 'tree') { picked = -1; setMode('tree'); }
     else if (g.act === 'theme') cycleTheme();
     else if (g.act === 'photo') {
       if (!photos.length) { setMode('burst'); gTip.textContent = '张开手掌 · 散成满天星（传照片后这里撒照片）'; return true; }
@@ -1434,8 +1433,9 @@
     return true;
   }
   window.__doGesture = doGesture;
+  window.__classify = classifyHand;
 
-  var MP = { ready: false, loading: false, rec: null, lastRun: 0, cand: '', candAt: 0, firedAt: 0, hand: null };
+  var MP = { ready: false, loading: false, rec: null, lastRun: 0, cand: '', candAt: 0, firedAt: 0, firedName: '', lastSeen: 0, hand: null };
   window.__MP = MP;
   window.__ensureModel = function () { return ensureModel(); };
 
@@ -1552,10 +1552,18 @@
       var dp = Math.hypot(lm[pip].x - w.x, lm[pip].y - w.y);
       return dt > dp * 1.1;
     }
+    // 捏合：食指必须是"伸直"的，否则握拳会被误判
+    function straight(a, b, c) {
+      var v1x = lm[b].x - lm[a].x, v1y = lm[b].y - lm[a].y;
+      var v2x = lm[c].x - lm[b].x, v2y = lm[c].y - lm[b].y;
+      var n1 = Math.hypot(v1x, v1y) || 1, n2 = Math.hypot(v2x, v2y) || 1;
+      return (v1x * v2x + v1y * v2y) / (n1 * n2) > 0.55;
+    }
     var pinchD = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / ref;
-    if (pinchD < 0.42) return 'Pinch';
+    var idxStraight = straight(5, 6, 7) && straight(6, 7, 8);
+    if (pinchD < 0.5 && idxStraight) return 'Pinch';
     var idx = ext(8, 6), mid = ext(12, 10), ring = ext(16, 14), pink = ext(20, 18);
-    var thumb = ext(4, 3);
+    var thumb = Math.hypot(lm[4].x - w.x, lm[4].y - w.y) > Math.hypot(lm[3].x - w.x, lm[3].y - w.y) * 1.55;
     var n = (idx ? 1 : 0) + (mid ? 1 : 0) + (ring ? 1 : 0) + (pink ? 1 : 0);
     if (idx && mid && !ring && !pink) return 'Victory';
     if (idx && !mid && !ring && !pink) return 'Pointing_Up';
@@ -1598,12 +1606,14 @@
     }
     if (name && GESTURES[name]) {
       if (name !== MP.cand) { MP.cand = name; MP.candAt = ts; }
-      else if (ts - MP.candAt > 320 && ts - MP.firedAt > 1200) {
-        if (doGesture(name)) MP.firedAt = ts;
+      else if (name !== MP.firedName && ts - MP.candAt > 300 && ts - MP.firedAt > 900) {
+        if (doGesture(name)) { MP.firedAt = ts; MP.firedName = name; }
       }
     } else {
       MP.cand = '';
       MP.candAt = ts;
+      if (ts - MP.lastSeen > 400) MP.firedName = '';
+      MP.lastSeen = ts;
     }
   }
 
