@@ -186,6 +186,15 @@
     <input type="range" id="density" min="30" max="160" value="100">
     <label>尘点密度（背景） <span class="num" id="dustVal">60%</span></label>
     <input type="range" id="dust" min="0" max="150" value="60">
+    <label>点击音色</label>
+    <select id="sfxTimbre">
+      <option value="glass">玻璃钟琴</option>
+      <option value="wood">木琴</option>
+      <option value="chime">金属铃铛</option>
+      <option value="piano">钢琴</option>
+      <option value="drop">水滴</option>
+    </select>
+    <button class="btn" id="sfxToggle" type="button" style="margin-top:8px">🔔 点击音效：开</button>
     <button class="btn" id="resetScene" type="button" style="margin-top:9px">↺ 重置该场景</button>
   </section>
 
@@ -245,7 +254,7 @@
     <div class="panelfoot" id="cfgState" style="padding:8px 0 0;opacity:.7">保存后下次打开自动恢复（祝福语/字体/颜色/音量/密度/转速/配色）</div>
   </section>
   <input type="file" id="cfgFile" accept="application/json,.json" hidden>
-  <div class="panelfoot">粒子圣诞树 v20.8</div>
+  <div class="panelfoot">粒子圣诞树 v20.9</div>
 </aside>
 
 <div class="topright">
@@ -262,7 +271,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v20.8</span>
+  <span class="ver">v20.9</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -1232,6 +1241,8 @@
       spin: parseInt(document.getElementById('spin').value, 10),
       theme: themeIdx,
       music: (document.getElementById('musicTrack') || {}).value || 'none',
+      sfxOn: bellOn,
+      sfxTimbre: SFX,
       savedAt: new Date().toISOString()
     };
   }
@@ -1260,6 +1271,10 @@
       document.getElementById('spinVal').textContent = c.spin;
     }
     if (typeof c.theme === 'number') setTheme(c.theme % PALETTES.length);
+    if (typeof c.sfxOn === 'boolean' && c.sfxOn !== bellOn) { bellOn = c.sfxOn; paintSfx(); }
+    if (typeof c.sfxTimbre === 'string' && TIMBRES[c.sfxTimbre]) {
+      SFX = c.sfxTimbre; document.getElementById('sfxTimbre').value = SFX;
+    }
     if (typeof c.music === 'string') {
       var sel = document.getElementById('musicTrack');
       sel.value = c.music;
@@ -1305,6 +1320,15 @@
     toast(ok ? '链接已复制 · 发给对方点开即可' : '链接已生成，长按上面那行复制');
   });
 
+  function downloadHtml(out) {
+    var blob = new Blob([out], { type: 'text/html;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '我的圣诞树.html';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+  }
+
   document.getElementById('saveAsHtml').addEventListener('click', function () {
     toast('正在生成网页文件…');
     fetch(location.href.split('#')[0].split('?')[0] + '?t=' + Date.now())
@@ -1314,14 +1338,27 @@
         var out = html.replace('window.__CFG_SHARE__ = null;', 'window.__CFG_SHARE__ = ' + cfg + ';');
         var imgs = photos.map(function (p) { return p.data || p.url; }).filter(Boolean);
         out = out.replace('window.__PHOTOS__ = null;', 'window.__PHOTOS__ = ' + JSON.stringify(imgs) + ';');
-        var blob = new Blob([out], { type: 'text/html;charset=utf-8' });
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = '我的圣诞树.html';
-        a.click();
-        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
         var mb = (new Blob([out]).size / 1048576).toFixed(1);
-        toast('已生成 我的圣诞树.html · 原图画质 · ' + photos.length + ' 张 · ' + mb + 'MB');
+        var tip = '原图画质 · ' + photos.length + ' 张 · ' + mb + 'MB';
+
+        // 桌面版 Chrome / Edge / 安卓 Chrome：弹出系统「另存为」，自己选目录和文件名
+        if (window.showSaveFilePicker) {
+          window.showSaveFilePicker({
+            suggestedName: '我的圣诞树.html',
+            types: [{ description: '网页文件', accept: { 'text/html': ['.html'] } }]
+          }).then(function (handle) {
+            return handle.createWritable().then(function (w) {
+              return w.write(new Blob([out], { type: 'text/html;charset=utf-8' })).then(function () { return w.close(); });
+            }).then(function () { toast('已保存到你选的位置 · ' + tip); });
+          }).catch(function (err) {
+            if (err && err.name === 'AbortError') { toast('已取消保存'); return; }
+            downloadHtml(out);
+            toast('已下载到默认下载文件夹 · ' + tip);
+          });
+          return;
+        }
+        downloadHtml(out);
+        toast('已下载到默认下载文件夹 · ' + tip);
       })
       .catch(function () { toast('生成失败，请检查网络'); });
   });
@@ -1438,6 +1475,15 @@
 
   /* ================= 点击音符 ================= */
   var AC = null, bellOn = true;
+  var SFX = 'glass';
+  // 不同音色：泛音结构 / 衰减倍率 / 起始滑音
+  var TIMBRES = {
+    glass: { p: [[1, 1, 'sine'], [2.004, 0.24, 'triangle'], [2.99, 0.12, 'sine'], [4.02, 0.05, 'sine']], decay: 1, glide: 0 },
+    wood:  { p: [[1, 1, 'sine'], [3.9, 0.3, 'sine'], [9.2, 0.12, 'sine']], decay: 0.42, glide: 0 },
+    chime: { p: [[1, 1, 'sine'], [2.76, 0.34, 'sine'], [5.4, 0.16, 'sine'], [8.93, 0.07, 'sine']], decay: 1.5, glide: 0 },
+    piano: { p: [[1, 1, 'triangle'], [2, 0.3, 'sine'], [3, 0.12, 'sine'], [4, 0.05, 'sine']], decay: 1.15, glide: 0 },
+    drop:  { p: [[1, 1, 'sine'], [2.02, 0.12, 'sine']], decay: 0.5, glide: 260 }
+  };
   var SCALE = [523.25, 587.33, 659.25, 783.99, 880.0,
                1046.5, 1174.66, 1318.51, 1567.98, 1760.0,
                2093.0, 2349.32, 2637.02];
@@ -1448,21 +1494,44 @@
     if (AC && AC.state === 'suspended') { try { AC.resume(); } catch (e) {} }
   }
   function bell(f, when, vol, len) {
+    var tb = TIMBRES[SFX] || TIMBRES.glass;
+    len = len * tb.decay;
     var master = AC.createGain();
     master.gain.setValueAtTime(0.0001, when);
-    master.gain.exponentialRampToValueAtTime(vol, when + 0.012);
+    master.gain.exponentialRampToValueAtTime(vol, when + (SFX === 'piano' ? 0.02 : 0.012));
     master.gain.exponentialRampToValueAtTime(0.0001, when + len);
     master.connect(AC.destination);
-    [1, 2.004, 2.99, 4.02].forEach(function (mul, k) {
+    tb.p.forEach(function (pt, k) {
       var o = AC.createOscillator();
       var g = AC.createGain();
-      o.type = k === 0 ? 'sine' : (k === 1 ? 'triangle' : 'sine');
-      o.frequency.value = f * mul;
-      g.gain.value = [1, 0.24, 0.12, 0.05][k];
+      o.type = pt[2];
+      if (tb.glide) {
+        o.frequency.setValueAtTime(f * pt[0] * (1 + tb.glide / 400), when);
+        o.frequency.exponentialRampToValueAtTime(f * pt[0], when + 0.09);
+      } else {
+        o.frequency.value = f * pt[0];
+      }
+      g.gain.value = pt[1];
       o.connect(g); g.connect(master);
       o.start(when); o.stop(when + len + 0.05);
     });
   }
+
+  var sfxSel = document.getElementById('sfxTimbre');
+  var sfxBtn = document.getElementById('sfxToggle');
+  function paintSfx() {
+    sfxBtn.textContent = bellOn ? '🔔 点击音效：开' : '🔕 点击音效：关';
+    sfxBtn.classList.toggle('on', bellOn);
+  }
+  sfxSel.addEventListener('change', function () {
+    SFX = this.value;
+    ensureAudio(); if (AC) { bell(880, AC.currentTime, 0.16, 0.8); }
+    saveConfig(true);
+  });
+  sfxBtn.addEventListener('click', function () {
+    bellOn = !bellOn; paintSfx(); saveConfig(true);
+    toast(bellOn ? '点击音效已开启' : '点击音效已关闭');
+  });
 
   function playNote(idx) {
     if (!bellOn) return;
