@@ -196,6 +196,7 @@
     <div class="glegend">
       <div><b>✋ 张开手掌</b>照片撒开成满天星</div>
       <div><b>✊ 握拳</b>聚合成树</div>
+      <div><b>🤏 拇指食指捏合</b>摘一张照片 / 放回</div>
       <div><b>☝️ 食指朝上</b>换下一张照片</div>
       <div><b>👇 拇指向下</b>换上一张照片</div>
       <div><b>✌️ 比 V</b>换一套配色</div>
@@ -216,7 +217,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v19.2</div>
+  <div class="panelfoot">粒子圣诞树 v19.3</div>
 </aside>
 
 <div class="topright">
@@ -233,7 +234,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v19.2</span>
+  <span class="ver">v19.3</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -334,7 +335,8 @@
 
   /* ================= 照片 → 粒子坐标 ================= */
   var photoPoints = null, photos = [], curImg = null, photoK = 0;
-  var cardIdx = 0, cardDip = 0, cardTimer = 0, CARD_EVERY = 4.0, photoOpened = false;
+  var cardIdx = 0, cardDip = 0, cardTimer = 0, photoOpened = false;
+  var picked = -1, pickK = 0;
 
   function makeCard(img, h) {
     var w = Math.round(h * 0.86);
@@ -454,6 +456,51 @@
       ctx.drawImage(f.card, -w / 2, -h / 2, w, h);
       ctx.restore();
     }
+  }
+
+  function pickToggle() {
+    if (!photos.length) { toast('先上传照片'); return; }
+    if (picked >= 0) { picked = -1; toast('放回照片'); return; }
+    if (mode !== 'photo') setMode('photo', true);
+    picked = cardIdx % photos.length;
+    toast('摘取一张 · 再捏一下放回');
+  }
+
+  function drawPicked(t) {
+    var cur = photos[picked];
+    if (!cur || !cur.big) return;
+    var k = clamp(pickK, 0, 1);
+    var ease = 1 - Math.pow(1 - k, 3);
+    var ar = (cur.img.width || 1) / (cur.img.height || 1);
+    var maxH = Math.min(H * 0.5, W * 0.62, 460);
+    var maxW = W * 0.5;
+    var ch = maxH, cw = ch * ar;
+    if (cw > maxW) { cw = maxW; ch = cw / ar; }
+    var bord = Math.max(6, cw * 0.05);
+    var bw = cw + bord * 2, bh = ch + bord * 2;
+    var sc = (0.55 + 0.45 * ease) * (1 + 0.04 * Math.sin(ease * Math.PI));
+
+    ctx.save();
+    ctx.globalAlpha = clamp(k * 1.4, 0, 1);
+    ctx.translate(cx, cy - H * 0.02 + Math.sin(t * 1.1) * 5);
+    ctx.rotate(Math.sin(t * 0.6) * 0.02 + (1 - ease) * 0.25);
+    ctx.scale(sc, sc);
+
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = Math.min(50, bw * 0.24);
+    ctx.shadowOffsetY = bh * 0.05;
+    rrect(-bw / 2, -bh / 2, bw, bh, Math.max(5, bw * 0.018));
+    ctx.fillStyle = '#fffdf7';
+    ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+    ctx.save();
+    rrect(-cw / 2, -ch / 2, cw, ch, Math.max(2, cw * 0.008));
+    ctx.clip();
+    var iw = cur.big.width, ih = cur.big.height, rs = Math.max(cw / iw, ch / ih);
+    ctx.drawImage(cur.big, -cw / 2 + (cw - iw * rs) / 2, -ch / 2 + (ch - ih * rs) / 2, iw * rs, ih * rs);
+    ctx.restore();
+    ctx.restore();
   }
 
   function nextPhoto() {
@@ -648,10 +695,7 @@
       S.zoom += (S.zoomTarget - S.zoom) * Math.min(1, dt * 8);
       photoK += ((mode === 'photo' ? 1 : 0) - photoK) * Math.min(1, dt * (mode === 'photo' ? 4.2 : 6));
       cardDip = Math.max(0, cardDip - dt * 2.6);
-      if (mode === 'photo' && photos.length > 1) {
-        cardTimer += dt;
-        if (cardTimer > CARD_EVERY) { cardTimer = 0; nextPhoto(); }
-      } else { cardTimer = 0; }
+      pickK += ((picked >= 0 ? 1 : 0) - pickK) * Math.min(1, dt * 7);
 
       var k = 1 - Math.exp(-dt * (mode === 'burst' ? 3.2 : (mode === 'photo' ? 4.6 : 11)));
       for (var i = 0; i < P.length; i++) {
@@ -844,7 +888,8 @@
       ctx.globalAlpha = 1;
     }
 
-    if (photoK > 0.02) { drawFloaters(t); drawPhotoCard(t); }
+    if (photoK > 0.02) drawFloaters(t);
+    if (pickK > 0.02) drawPicked(t);
 
     // 顶部星（开场时点亮）
     var starK = INTRO.active ? clamp((INTRO.t - 1.15) / 0.7, 0, 1) : 1;
@@ -1223,7 +1268,7 @@
           applyPhotoPoints(photoPoints);
           S.rotX = 0;
           setMode('photo', true);
-          toast('已载入 ' + photos.length + ' 张 · 每 4 秒自动换，食指 / 拇指向下也能换');
+          toast('已载入 ' + photos.length + ' 张 · 张开手掌炸开，捏合摘一张');
         }
       };
       img.onerror = function () { if (--pending === 0) toast('图片读取失败，换一张试试'); };
@@ -1357,6 +1402,7 @@
     Open_Palm:   { label: '张开手掌', act: 'photo', tip: '照片撒开成满天星' },
     Closed_Fist: { label: '握拳',     act: 'tree',  tip: '聚合成树' },
     Victory:     { label: '比 V',     act: 'theme', tip: '换一套配色' },
+    Pinch:       { label: '捏合',     act: 'pick',  tip: '摘一张照片 / 放回' },
     Pointing_Up: { label: '食指朝上', act: 'next',  tip: '换下一张照片' },
     Thumb_Down:  { label: '拇指向下', act: 'prev',  tip: '换上一张照片' },
     Thumb_Up:    { label: '点赞',     act: 'music', tip: '开 / 关音乐' },
@@ -1374,6 +1420,7 @@
       setMode('photo');
     }
     else if (g.act === 'music') toggleMusic();
+    else if (g.act === 'pick') { pickToggle(); }
     else if (g.act === 'next') {
       if (mode !== 'photo') setMode('photo'); else nextPhoto();
       gTip.textContent = '换下一张 · 第 ' + (cardIdx + 1) + ' / ' + photos.length + ' 张';
@@ -1505,6 +1552,8 @@
       var dp = Math.hypot(lm[pip].x - w.x, lm[pip].y - w.y);
       return dt > dp * 1.1;
     }
+    var pinchD = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / ref;
+    if (pinchD < 0.42) return 'Pinch';
     var idx = ext(8, 6), mid = ext(12, 10), ring = ext(16, 14), pink = ext(20, 18);
     var thumb = ext(4, 3);
     var n = (idx ? 1 : 0) + (mid ? 1 : 0) + (ring ? 1 : 0) + (pink ? 1 : 0);
@@ -1578,6 +1627,7 @@
     if (e.code === 'Space') { e.preventDefault(); setMode('tree'); }
     else if (e.key === 'z' || e.key === 'Z') setMode('burst');
     else if (e.key === 'x' || e.key === 'X') setMode('photo');
+    else if (e.key === 'p' || e.key === 'P') pickToggle();
     else if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hideui');
   });
 
