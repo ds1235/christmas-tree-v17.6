@@ -129,6 +129,13 @@
     .panel h2{padding-right:26px}
     .gesture .btn{height:28px;font-size:10.5px;padding:0 10px}
   }
+  .phhead { display:flex; align-items:center; justify-content:space-between; margin:12px 0 6px; font-size:11px; opacity:.85; }
+  .minibtn { border:1px solid rgba(245,217,143,.35); background:rgba(245,217,143,.08); color:#f5d98f; border-radius:7px; font-size:11px; padding:3px 9px; cursor:pointer; }
+  .phgrid { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
+  .phcell { position:relative; padding-top:100%; border-radius:6px; overflow:hidden; background:rgba(255,255,255,.06); border:1px solid rgba(245,217,143,.18); }
+  .phcell img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+  .phcell .del { position:absolute; top:2px; right:2px; width:16px; height:16px; line-height:14px; text-align:center; border-radius:50%; background:rgba(0,0,0,.62); color:#ffd9d9; font-size:11px; cursor:pointer; border:1px solid rgba(255,255,255,.25); z-index:2; }
+  .phcell .idx { position:absolute; left:3px; bottom:1px; font-size:9px; color:#fff; text-shadow:0 1px 2px #000; opacity:.7; }
 </style>
 </head>
 <body>
@@ -216,13 +223,15 @@
   <section>
     <h3>资源管理</h3>
     <div class="grid2">
-      <button class="btn" id="uploadPhoto" type="button">⬆ 上传照片</button>
+      <button class="btn" id="uploadPhoto" type="button">＋ 添加照片</button>
       <button class="btn" id="managePhoto" type="button">▣ 管理图片</button>
       <button class="btn" id="uploadMusic" type="button">♪ 上传音乐</button>
       <button class="btn" id="resetAll" type="button">⟲ 一键重置</button>
       <button class="btn" id="gestureAlt" type="button" style="grid-column:span 2">◎ 开启 / 关闭手势</button>
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
+    <div class="phhead"><span>我的照片 <b id="photoCount">0</b> 张</span><button class="minibtn" id="clearPhotos" type="button">清空</button></div>
+    <div class="phgrid" id="photoGrid"></div>
     <h3 style="margin-top:14px">我的配置</h3>
     <div class="grid2">
       <button class="btn" id="shareLink" type="button" style="grid-column:span 2">🔗 复制分享链接</button>
@@ -236,7 +245,7 @@
     <div class="panelfoot" id="cfgState" style="padding:8px 0 0;opacity:.7">保存后下次打开自动恢复（祝福语/字体/颜色/音量/密度/转速/配色）</div>
   </section>
   <input type="file" id="cfgFile" accept="application/json,.json" hidden>
-  <div class="panelfoot">粒子圣诞树 v20.7</div>
+  <div class="panelfoot">粒子圣诞树 v20.8</div>
 </aside>
 
 <div class="topright">
@@ -253,7 +262,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v20.7</span>
+  <span class="ver">v20.8</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -1385,6 +1394,7 @@
           photoPoints = null;
           S.rotX = 0;
           if (mode !== 'photo') setMode('photo', true); else buildFloaters();
+          renderPhotoGrid();
           toast('已带上 ' + photos.length + ' 张照片 · 张开手掌炸开');
         }
       };
@@ -1554,20 +1564,89 @@
   function openPhotoPicker() { photoInput.click(); }
   document.getElementById('uploadPhoto').addEventListener('click', openPhotoPicker);
   document.getElementById('managePhoto').addEventListener('click', function () {
-    if (!photos.length) { toast('还没有照片，先上传一张'); openPhotoPicker(); return; }
-    toast('已载入 ' + photos.length + ' 张，点「切换图片」换下一张');
-    setMode('photo');
+    if (!photos.length) { toast('还没有照片，先添加一张'); openPhotoPicker(); return; }
+    var box = document.getElementById('photoGrid');
+    if (box && box.scrollIntoView) box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    toast('共 ' + photos.length + ' 张 · 点右上角 ✕ 删除，或「添加照片」继续加');
   });
   document.getElementById('uploadMusic').addEventListener('click', function () { musicInput.click(); });
   musicBtn.addEventListener('click', function () { musicInput.click(); });
 
+  var photoGrid = document.getElementById('photoGrid');
+
+  function renderPhotoGrid() {
+    document.getElementById('photoCount').textContent = photos.length;
+    photoGrid.innerHTML = '';
+    photos.forEach(function (p, i) {
+      var cell = document.createElement('div');
+      cell.className = 'phcell';
+      var im = document.createElement('img');
+      im.src = p.url;
+      var del = document.createElement('span');
+      del.className = 'del'; del.textContent = '✕'; del.title = '删掉这张';
+      del.addEventListener('click', function (e) { e.stopPropagation(); removePhoto(i); });
+      var ix = document.createElement('span');
+      ix.className = 'idx'; ix.textContent = (i + 1);
+      cell.appendChild(im); cell.appendChild(del); cell.appendChild(ix);
+      photoGrid.appendChild(cell);
+    });
+  }
+
+  function afterPhotosChanged(msg) {
+    photoPoints = null;
+    S.rotX = 0;
+    pickedCard = null;
+    floaters.length = 0;
+    if (!photos.length) {
+      if (mode !== 'tree') setMode('tree', true);
+      resetParticlesToPalette();
+      renderPhotoGrid();
+      toast('照片已清空');
+      return;
+    }
+    if (mode !== 'photo') setMode('photo', true);
+    else { resetParticlesToPalette(); buildFloaters(); }
+    renderPhotoGrid();
+    if (msg) toast(msg);
+  }
+
+  function removePhoto(idx) {
+    var removing = photos[idx];
+    photos.splice(idx, 1);
+    if (cardIdx >= photos.length) cardIdx = 0;
+    pickedCard = null;
+    floaters = floaters.filter(function (f) { return f.img !== removing.img; });
+    if (photos.length) {
+      // 重新铺一下剩余照片，保证密度
+      resetParticlesToPalette();
+      buildFloaters();
+      renderPhotoGrid();
+      toast('已删掉 1 张，还剩 ' + photos.length + ' 张');
+    } else {
+      floaters.length = 0;
+      if (mode !== 'tree') setMode('tree', true);
+      resetParticlesToPalette();
+      renderPhotoGrid();
+      toast('照片已清空');
+    }
+  }
+
+  document.getElementById('clearPhotos').addEventListener('click', function () {
+    if (!photos.length) { toast('现在没有照片'); return; }
+    photos.length = 0; cardIdx = 0; floaters.length = 0; pickedCard = null;
+    if (mode !== 'tree') setMode('tree', true);
+    resetParticlesToPalette();
+    renderPhotoGrid();
+    toast('照片已全部清空');
+  });
+
   photoInput.addEventListener('change', function () {
     var files = photoInput.files;
     if (!files || !files.length) return;
-    var list = Array.prototype.slice.call(files).slice(0, 30);
+    var room = Math.max(0, 30 - photos.length);
+    var list = Array.prototype.slice.call(files).slice(0, room);
     var pending = list.length;
-    if (!pending) { photoInput.value = ''; return; }
-    photos.length = 0; cardIdx = 0;
+    if (!pending) { photoInput.value = ''; toast('最多 30 张，先删几张再加'); return; }
     list.forEach(function (f) {
       var fr = new FileReader();
       fr.onload = function () {
@@ -1581,14 +1660,7 @@
           data: url
         });
         if (--pending === 0) {
-          photoPoints = null;
-          S.rotX = 0;
-          resetParticlesToPalette();
-          floaters.length = 0;
-          pickedCard = null;
-          if (mode !== 'photo') setMode('photo', true);
-          else { buildFloaters(); }
-          toast('已载入 ' + photos.length + ' 张 · 张开手掌炸开，捏合摘一张');
+          afterPhotosChanged('现在共 ' + photos.length + ' 张 · 张开手掌炸开，捏合摘一张');
         }
       };
       img.onerror = function () { if (--pending === 0) toast('图片读取失败，换一张试试'); };
@@ -1764,7 +1836,7 @@
   window.addEventListener('keydown', armMusic, { once: true });
 
   document.getElementById('resetAll').addEventListener('click', function () {
-    photos = []; photoPoints = null; cardIdx = 0; cardDip = 0; cardTimer = 0; pickedCard = null; floaters.length = 0;
+    photos = []; photoPoints = null; cardIdx = 0; if (typeof renderPhotoGrid === 'function') renderPhotoGrid(); cardDip = 0; cardTimer = 0; pickedCard = null; floaters.length = 0;
     musStop(); document.getElementById('musicTrack').value = 'none'; MUS.track = 'none';
     musicEl.pause(); musicEl.removeAttribute('src'); musicReady = false;
     musicBtn.classList.remove('on'); musicBtn.textContent = '♪ 上传音乐';
