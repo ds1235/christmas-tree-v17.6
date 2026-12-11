@@ -214,8 +214,17 @@
       <button class="btn" id="gestureAlt" type="button" style="grid-column:span 2">◎ 开启 / 关闭手势</button>
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
+    <h3 style="margin-top:14px">我的配置</h3>
+    <div class="grid2">
+      <button class="btn" id="saveCfg" type="button">💾 保存</button>
+      <button class="btn" id="applyCfg" type="button">↺ 载入</button>
+      <button class="btn" id="exportCfg" type="button">⬇ 导出</button>
+      <button class="btn" id="importCfg" type="button">⬆ 导入</button>
+    </div>
+    <div class="panelfoot" id="cfgState" style="padding:8px 0 0;opacity:.7">保存后下次打开自动恢复（祝福语/字体/颜色/音量/密度/转速/配色）</div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v20.1</div>
+  <input type="file" id="cfgFile" accept="application/json,.json" hidden>
+  <div class="panelfoot">粒子圣诞树 v20.2</div>
 </aside>
 
 <div class="topright">
@@ -232,7 +241,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v20.1</span>
+  <span class="ver">v20.2</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -279,6 +288,17 @@
     if (r < 0.87) return pal.green.slice();
     if (r < 0.95) return pal.red.slice();
     return pal.white.slice();
+  }
+
+  function setTheme(idx, silent) {
+    themeIdx = ((idx % PALETTES.length) + PALETTES.length) % PALETTES.length;
+    var pal = PALETTES[themeIdx];
+    for (var i = 0; i < P.length; i++) {
+      var q = P[i], r = Math.random(), c;
+      if (r < 0.64) c = pal.gold; else if (r < 0.87) c = pal.green; else if (r < 0.95) c = pal.red; else c = pal.white;
+      q.tr = c[0]; q.tg = c[1]; q.tb = c[2];
+    }
+    if (!silent) toast('配色切换 · ' + pal.name);
   }
 
   function cycleTheme() {
@@ -1132,7 +1152,7 @@
   }, { passive: false });
 
   function sparkBurst(x, y) {
-    var pitch = Math.round((1 - clamp(y / H, 0, 1)) * (SCALE.length - 1));
+    var pitch = Math.round((1 - clamp(y / H, 0, 1)) * (SCALE.length - 2));
     playNote(pitch + (Math.random() < 0.3 ? 1 : 0));
     for (var i = 0; i < 22; i++) {
       var a = Math.random() * TAU, sp = rand(30, 220);
@@ -1144,36 +1164,164 @@
     }
   }
 
+  /* ================= 配置保存 ================= */
+  var CFG_KEY = 'ct_config_v1';
+
+  function collectConfig() {
+    return {
+      v: 1,
+      greet: greet,
+      fontStyle: fontStyle,
+      textScale: textScale,
+      textColor: textColor,
+      volume: parseInt(document.getElementById('volume').value, 10),
+      density: Math.round(density * 100),
+      dust: Math.round(dustLevel * 100),
+      spin: parseInt(document.getElementById('spin').value, 10),
+      theme: themeIdx,
+      savedAt: new Date().toISOString()
+    };
+  }
+
+  function applyConfig(c, quiet) {
+    if (!c) return false;
+    if (typeof c.greet === 'string') { greet = c.greet; greetInput.value = greet; }
+    if (c.fontStyle) { fontStyle = c.fontStyle; document.getElementById('fontStyle').value = c.fontStyle; }
+    if (typeof c.textScale === 'number') { textScale = c.textScale; sizeEl.value = Math.round(c.textScale * 100); }
+    if (typeof c.textColor === 'string') { textColor = c.textColor; document.getElementById('textColor').value = c.textColor; }
+    if (typeof c.volume === 'number') {
+      document.getElementById('volume').value = c.volume;
+      musicEl.volume = c.volume / 100;
+      document.getElementById('volVal').textContent = c.volume + '%';
+    }
+    if (typeof c.density === 'number') {
+      density = c.density / 100; denEl.value = c.density;
+      document.getElementById('denVal').textContent = c.density + '%';
+    }
+    if (typeof c.dust === 'number') {
+      dustLevel = c.dust / 100; dustEl.value = c.dust;
+      document.getElementById('dustVal').textContent = c.dust + '%';
+    }
+    if (typeof c.spin === 'number') {
+      spinEl.value = c.spin; spinSpeed = c.spin / 100;
+      document.getElementById('spinVal').textContent = c.spin;
+    }
+    if (typeof c.theme === 'number') setTheme(c.theme % PALETTES.length);
+    if (!quiet) toast('配置已载入');
+    return true;
+  }
+
+  function cfgText(t) {
+    var el = document.getElementById('cfgState');
+    if (el) el.textContent = t;
+  }
+
+  function saveConfig(silent) {
+    try {
+      var c = collectConfig();
+      localStorage.setItem(CFG_KEY, JSON.stringify(c));
+      cfgText('已保存 · ' + new Date().toLocaleString('zh-CN', { hour12: false }));
+      if (!silent) toast('配置已保存到本机');
+    } catch (e) { if (!silent) toast('保存失败：浏览器不支持本地存储'); }
+  }
+
+  document.getElementById('saveCfg').addEventListener('click', function () { saveConfig(false); });
+  document.getElementById('applyCfg').addEventListener('click', function () {
+    var raw = null;
+    try { raw = localStorage.getItem(CFG_KEY); } catch (e) {}
+    if (!raw) { toast('还没有保存过配置'); return; }
+    try { applyConfig(JSON.parse(raw), false); } catch (e) { toast('配置读取失败'); }
+  });
+
+  document.getElementById('exportCfg').addEventListener('click', function () {
+    var c = collectConfig();
+    var blob = new Blob([JSON.stringify(c, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '圣诞树配置.json';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    toast('已导出 圣诞树配置.json');
+  });
+
+  document.getElementById('importCfg').addEventListener('click', function () {
+    document.getElementById('cfgFile').click();
+  });
+  document.getElementById('cfgFile').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () {
+      try { applyConfig(JSON.parse(String(fr.result)), false); saveConfig(true); }
+      catch (e) { toast('这个文件不是配置文件'); }
+    };
+    fr.readAsText(f);
+    this.value = '';
+  });
+
+  // 启动时若有保存过的配置自动套用（放到本轮脚本执行完之后，避免控件变量还没就绪）
+  setTimeout(function () {
+    var raw = null;
+    try { raw = localStorage.getItem(CFG_KEY); } catch (e) {}
+    if (!raw) return;
+    try {
+      var c = JSON.parse(raw);
+      applyConfig(c, true);
+      if (c.savedAt) cfgText('已自动载入 · ' + new Date(c.savedAt).toLocaleString('zh-CN', { hour12: false }));
+    } catch (e) {}
+  }, 0);
+
+  // 改了就悄悄存一次，防止关掉页面丢配置
+  ['greet', 'fontStyle', 'textSize', 'textColor', 'volume', 'density', 'dust', 'spin'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('change', function () { saveConfig(true); });
+    el.addEventListener('input', function () { saveConfig(true); });
+  });
+
   /* ================= 点击音符 ================= */
   var AC = null, bellOn = true;
-  var SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+  var SCALE = [523.25, 587.33, 659.25, 783.99, 880.0,
+               1046.5, 1174.66, 1318.51, 1567.98, 1760.0,
+               2093.0, 2349.32, 2637.02];
   function ensureAudio() {
     if (!AC) {
       try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; }
     }
     if (AC && AC.state === 'suspended') { try { AC.resume(); } catch (e) {} }
   }
+  function bell(f, when, vol, len) {
+    var master = AC.createGain();
+    master.gain.setValueAtTime(0.0001, when);
+    master.gain.exponentialRampToValueAtTime(vol, when + 0.012);
+    master.gain.exponentialRampToValueAtTime(0.0001, when + len);
+    master.connect(AC.destination);
+    [1, 2.004, 2.99, 4.02].forEach(function (mul, k) {
+      var o = AC.createOscillator();
+      var g = AC.createGain();
+      o.type = k === 0 ? 'sine' : (k === 1 ? 'triangle' : 'sine');
+      o.frequency.value = f * mul;
+      g.gain.value = [1, 0.24, 0.12, 0.05][k];
+      o.connect(g); g.connect(master);
+      o.start(when); o.stop(when + len + 0.05);
+    });
+  }
+
   function playNote(idx) {
     if (!bellOn) return;
     ensureAudio();
     if (!AC) return;
-    var f = SCALE[clamp(idx | 0, 0, SCALE.length - 1)];
+    var base = clamp(idx | 0, 0, SCALE.length - 1);
     var t0 = AC.currentTime;
-    var master = AC.createGain();
-    master.gain.setValueAtTime(0.0001, t0);
-    master.gain.exponentialRampToValueAtTime(0.16, t0 + 0.012);
-    master.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.15);
-    master.connect(AC.destination);
-
-    [1, 2.005, 2.99].forEach(function (mul, k) {
-      var o = AC.createOscillator();
-      var g = AC.createGain();
-      o.type = k === 0 ? 'sine' : 'triangle';
-      o.frequency.value = f * mul;
-      g.gain.value = [1, 0.26, 0.1][k];
-      o.connect(g); g.connect(master);
-      o.start(t0); o.stop(t0 + 1.2);
-    });
+    // 一次撒 3~5 个音，像小铃铛串
+    var n = 3 + ((Math.random() * 3) | 0);
+    var step = 0.062;
+    var up = Math.random() < 0.62;
+    for (var i = 0; i < n; i++) {
+      var si = base + (up ? i : -i) + ((Math.random() < 0.22) ? 2 : 0);
+      si = clamp(si, 0, SCALE.length - 1);
+      bell(SCALE[si], t0 + i * step, 0.13 * (1 - i * 0.13), 1.05 - i * 0.05);
+    }
   }
 
   /* ================= 提示 ================= */
