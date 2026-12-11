@@ -1152,6 +1152,7 @@
 
     setGestureUI('asking', '正在请求摄像头…', '请稍候');
 
+    if (location.protocol === 'file:') { gestureFail('本地文件打开时手势不可用，用 https 链接打开'); return; }
     if (!window.isSecureContext) { gestureFail('当前不是 https，摄像头被浏览器禁用'); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       gestureFail('这个浏览器不支持摄像头，换系统浏览器打开'); return;
