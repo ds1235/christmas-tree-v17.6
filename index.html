@@ -262,7 +262,7 @@
     <div class="panelfoot" id="cfgState" style="padding:8px 0 0;opacity:.7">保存后下次打开自动恢复（祝福语/字体/颜色/音量/密度/转速/配色）</div>
   </section>
   <input type="file" id="cfgFile" accept="application/json,.json" hidden>
-  <div class="panelfoot">粒子圣诞树 v21.0</div>
+  <div class="panelfoot">粒子圣诞树 v21.1</div>
 </aside>
 
 <div class="topright">
@@ -279,10 +279,18 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v21.0</span>
+  <span class="ver">v21.1</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
+<div id="camTip" class="modalbox">
+  <div class="mcard">
+    <h4>这个网址打不开摄像头</h4>
+    <p id="camTipText"></p>
+    <a class="btn" id="camTipGo" href="https://ds1235.github.io/christmas-tree-v17.6/" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;line-height:2.1">→ 打开在线版（可手势）</a>
+    <button class="btn" id="camTipClose" type="button" style="margin-top:8px">先用按钮玩</button>
+  </div>
+</div>
 <div id="saveTip" class="modalbox">
   <div class="mcard">
     <h4>怎么把文件存到你自己选的位置</h4>
@@ -2190,14 +2198,34 @@
     requestAnimationFrame(gestureLoop);
   }
 
+  var CAM_URL = 'https://ds1235.github.io/christmas-tree-v17.6/';
+  function camTip(why) {
+    var t = document.getElementById('camTipText');
+    var proto = location.protocol.replace(':', '');
+    t.innerHTML = (why || '') + '<br><br>' +
+      '原因：浏览器只允许 <b>https 网站</b>调用摄像头，你现在打开的是 <b>' + proto + '</b> 形式的本地文件' +
+      '（截图里那种 content://…/file/1808 就是手机本地文件）。<br><br>' +
+      '办法：① 点下面按钮用在线版，允许摄像头后手势就能用；② 电脑上也可以在本文件夹起个本地服务 ' +
+      '<code>python3 -m http.server</code>，用 localhost 打开；③ 不想给权限就继续用面板按钮。';
+    document.getElementById('camTip').classList.add('show');
+  }
+  document.getElementById('camTipClose').addEventListener('click', function () {
+    document.getElementById('camTip').classList.remove('show');
+  });
+  document.getElementById('camTip').addEventListener('click', function (e) {
+    if (e.target === this) this.classList.remove('show');
+  });
+
   function startGesture() {
     if (gStatus === 'asking') return;
     if (gStatus === 'on') { stopGesture(); return; }
 
     setGestureUI('asking', '正在请求摄像头…', '请稍候');
 
-    if (location.protocol === 'file:') { gestureFail('本地文件打开时手势不可用，用 https 链接打开'); return; }
-    if (!window.isSecureContext) { gestureFail('当前不是 https，摄像头被浏览器禁用'); return; }
+    var proto = location.protocol;
+    var isHttp = proto === 'http:' || proto === 'https:';
+    if (!isHttp) { gestureFail('这个网址不能开摄像头 · 已弹出说明'); camTip(''); return; }
+    if (!window.isSecureContext) { gestureFail('当前地址不是 https，摄像头被禁用'); camTip(''); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       gestureFail('这个浏览器不支持摄像头，换系统浏览器打开'); return;
     }
@@ -2208,7 +2236,10 @@
       .then(attachStream)
       .catch(function (err) {
         var n = (err && err.name) || '';
-        if (n === 'NotAllowedError' || n === 'SecurityError') gestureFail('摄像头被拒绝：请允许权限后重试');
+        if (n === 'NotAllowedError' || n === 'SecurityError') {
+          if (!window.isSecureContext) { gestureFail('这个网址被浏览器禁用了摄像头'); camTip(''); }
+          else gestureFail('摄像头被拒绝：请在浏览器地址栏左侧允许摄像头后重试');
+        }
         else if (n === 'NotFoundError' || n === 'OverconstrainedError') gestureFail('没找到可用的摄像头');
         else if (n === 'NotReadableError') gestureFail('摄像头被其他程序占用，关掉它再试');
         else gestureFail('摄像头打不开' + (n ? '（' + n + '）' : ''));
