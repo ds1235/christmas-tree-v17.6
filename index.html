@@ -262,7 +262,7 @@
     <div class="panelfoot" id="cfgState" style="padding:8px 0 0;opacity:.7">保存后下次打开自动恢复（祝福语/字体/颜色/音量/密度/转速/配色）</div>
   </section>
   <input type="file" id="cfgFile" accept="application/json,.json" hidden>
-  <div class="panelfoot">粒子圣诞树 v21.1</div>
+  <div class="panelfoot">粒子圣诞树 v21.2</div>
 </aside>
 
 <div class="topright">
@@ -279,7 +279,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v21.1</span>
+  <span class="ver">v21.2</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -2177,6 +2177,17 @@
       .catch(function () { MP.loading = false; return false; });
   }
 
+  function modelFileHint() {
+    if (location.protocol !== 'file:') return;
+    var t = document.getElementById('camTipText');
+    t.innerHTML = '摄像头已经开了，但手势模型读不出来。<br><br>' +
+      '原因：双击打开的本地 html 属于 <b>file://</b>，浏览器不允许它去读同目录里的模型文件（CORS 限制）。<br><br>' +
+      '想在电脑上用本地版手势，两个办法：<br>' +
+      '① 在这个文件夹里执行 <code>python3 -m http.server 8000</code>，再用 <b>http://localhost:8000</b> 打开，摄像头和模型都正常；<br>' +
+      '② 直接用在线版。';
+    document.getElementById('camTip').classList.add('show');
+  }
+
   function attachStream(stream) {
     var video = document.getElementById('cam');
     camState.stream = stream;
@@ -2191,6 +2202,7 @@
         setGestureUI('on', '手势就绪 · 张开手掌试试', '关闭手势');
         toast('手势已就绪：张开手掌散开、握拳聚合、比 V 换色');
       } else {
+        modelFileHint();
         setGestureUI('err', '手势模型没加载成功，仍可拖动旋转', '重试');
         toast('模型加载失败，先用手指拖动吧');
       }
@@ -2224,8 +2236,11 @@
 
     var proto = location.protocol;
     var isHttp = proto === 'http:' || proto === 'https:';
-    if (!isHttp) { gestureFail('这个网址不能开摄像头 · 已弹出说明'); camTip(''); return; }
-    if (!window.isSecureContext) { gestureFail('当前地址不是 https，摄像头被禁用'); camTip(''); return; }
+    var isPhone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    // 电脑上的 file:// 也算安全上下文，Chrome/Edge 允许调摄像头；手机上一定不行
+    if (!isHttp && (!window.isSecureContext || isPhone)) {
+      gestureFail('这个网址不能开摄像头 · 已弹出说明'); camTip(''); return;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       gestureFail('这个浏览器不支持摄像头，换系统浏览器打开'); return;
     }
