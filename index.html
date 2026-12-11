@@ -213,7 +213,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v18.2</div>
+  <div class="panelfoot">粒子圣诞树 v18.4</div>
 </aside>
 
 <div class="topright">
@@ -230,7 +230,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v18.2</span>
+  <span class="ver">v18.4</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -331,6 +331,25 @@
 
   /* ================= 照片 → 粒子坐标 ================= */
   var photoPoints = null, photos = [], curImg = null, photoK = 0;
+  var cardIdx = 0, cardDip = 0, cardTimer = 0, CARD_EVERY = 5.0;
+
+  function makeThumb(img, size, cover) {
+    var w = size, h = size;
+    if (!cover) {
+      var ar = (img.width || 1) / (img.height || 1);
+      if (ar >= 1) h = Math.round(size / ar); else w = Math.round(size * ar);
+    }
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    var g = c.getContext('2d');
+    var sx = 0, sy = 0, sw = img.width, sh = img.height;
+    if (cover) {
+      var side = Math.min(img.width, img.height);
+      sx = (img.width - side) / 2; sy = (img.height - side) / 2; sw = sh = side;
+    }
+    g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+    return c;
+  }
 
   function samplePhoto(img) {
     var S = Math.max(24, Math.min(64, Math.round(Math.sqrt(TOTAL * 1.12))));
@@ -372,12 +391,27 @@
       P[i].tsize = rand(4.2, 8.4);
       P[i].shape = 2;
       P[i].trot = rand(-0.9, 0.9);
+      P[i].thumb = (photos.length && Math.random() < 0.58)
+        ? photos[(Math.random() * photos.length) | 0].thumb
+        : null;
     }
     return true;
   }
 
+  function nextPhoto() {
+    if (photos.length < 2) return;
+    cardIdx = (cardIdx + 1) % photos.length;
+    cardDip = 1;
+    cardTimer = 0;
+  }
+
   function setMode(m, silent) {
     if (m === 'photo' && !photoPoints) { toast('先上传一张照片，再切换'); return; }
+    if (m === 'photo' && mode === 'photo' && photos.length > 1) {
+      nextPhoto();
+      if (!silent) toast('换一张 · 第 ' + (cardIdx + 1) + ' / ' + photos.length + ' 张');
+      return;
+    }
     mode = m;
     document.getElementById('modeTree').classList.toggle('on', m === 'tree');
     document.getElementById('modeBurst').classList.toggle('on', m === 'burst');
@@ -392,7 +426,7 @@
       }
     }
     if (m === 'photo' && photoPoints) applyPhotoPoints(photoPoints);
-    if (!silent) toast(m === 'tree' ? '聚合中 · 回到圣诞树' : (m === 'burst' ? '散开中' : '照片浮现 · 撒成满天星'));
+    if (!silent) toast(m === 'tree' ? '聚合中 · 回到圣诞树' : (m === 'burst' ? '散开中' : ('照片浮现 · 共 ' + photos.length + ' 张，每 5 秒自动换')));
   }
 
   /* ================= 环境 ================= */
@@ -537,6 +571,11 @@
       }
       S.zoom += (S.zoomTarget - S.zoom) * Math.min(1, dt * 8);
       photoK += ((mode === 'photo' ? 1 : 0) - photoK) * Math.min(1, dt * (mode === 'photo' ? 4.2 : 6));
+      cardDip = Math.max(0, cardDip - dt * 2.6);
+      if (mode === 'photo' && photos.length > 1) {
+        cardTimer += dt;
+        if (cardTimer > CARD_EVERY) { cardTimer = 0; nextPhoto(); }
+      } else { cardTimer = 0; }
 
       var k = 1 - Math.exp(-dt * (mode === 'burst' ? 3.2 : 4.6));
       for (var i = 0; i < P.length; i++) {
@@ -693,8 +732,12 @@
         ctx.translate(it.sx, it.sy);
         ctx.rotate(p.trot || 0);
         ctx.globalAlpha *= 0.92;
-        ctx.fillStyle = col;
-        ctx.fillRect(-s * 0.5, -s * 0.5, s, s);
+        if (p.thumb && s > 4) {
+          ctx.drawImage(p.thumb, -s * 0.5, -s * 0.5, s, s);
+        } else {
+          ctx.fillStyle = col;
+          ctx.fillRect(-s * 0.5, -s * 0.5, s, s);
+        }
         ctx.globalAlpha *= 0.9;
         ctx.strokeStyle = 'rgba(255,252,240,0.75)';
         ctx.lineWidth = Math.max(0.6, s * 0.13);
@@ -788,10 +831,11 @@
   }
 
   function drawPhotoCard(t) {
-    if (!curImg || photoK < 0.02) return;
+    var cur = photos[cardIdx];
+    if (!cur || !cur.big || photoK < 0.02) return;
     var k = clamp(photoK, 0, 1);
     var ease = 1 - Math.pow(1 - k, 3);
-    var ar = (curImg.width || 1) / (curImg.height || 1);
+    var ar = (cur.img.width || 1) / (cur.img.height || 1);
     var maxH = Math.min(H * 0.36, W * 0.5, 400);
     var maxW = W * 0.32;
     var ch = maxH, cw = ch * ar;
@@ -800,8 +844,11 @@
     var bw = cw + bord * 2, bh = ch + bord * 2;
     var sc = (0.72 + 0.28 * ease) * (1 + 0.05 * Math.sin(ease * Math.PI));
 
+    var dip = clamp(cardDip, 0, 1);
+    sc *= 1 - 0.14 * dip;
+
     ctx.save();
-    ctx.globalAlpha = clamp(k * 1.35, 0, 1);
+    ctx.globalAlpha = clamp(k * 1.35, 0, 1) * (1 - dip * 0.85);
     ctx.translate(cx, cy - H * 0.03);
     ctx.rotate(Math.sin(t * 0.55) * 0.02 + (1 - ease) * 0.14);
     ctx.scale(sc, sc);
@@ -832,8 +879,8 @@
     ctx.save();
     rrect(-cw / 2, -ch / 2, cw, ch, Math.max(2, cw * 0.008));
     ctx.clip();
-    var iw = curImg.width, ih = curImg.height, rs = Math.max(cw / iw, ch / ih);
-    ctx.drawImage(curImg, -cw / 2 + (cw - iw * rs) / 2, -ch / 2 + (ch - ih * rs) / 2, iw * rs, ih * rs);
+    var iw = cur.big.width, ih = cur.big.height, rs = Math.max(cw / iw, ch / ih);
+    ctx.drawImage(cur.big, -cw / 2 + (cw - iw * rs) / 2, -ch / 2 + (ch - ih * rs) / 2, iw * rs, ih * rs);
     ctx.restore();
 
     // 顶部高光
@@ -1044,7 +1091,7 @@
   document.getElementById('uploadPhoto').addEventListener('click', openPhotoPicker);
   document.getElementById('managePhoto').addEventListener('click', function () {
     if (!photos.length) { toast('还没有照片，先上传一张'); openPhotoPicker(); return; }
-    toast('已载入 ' + photos.length + ' 张照片，点「切换图片」查看');
+    toast('已载入 ' + photos.length + ' 张，点「切换图片」换下一张');
     setMode('photo');
   });
   document.getElementById('uploadMusic').addEventListener('click', function () { musicInput.click(); });
@@ -1053,17 +1100,32 @@
   photoInput.addEventListener('change', function () {
     var files = photoInput.files;
     if (!files || !files.length) return;
-    var url = URL.createObjectURL(files[0]);
-    var img = new Image();
-    img.onload = function () {
-      photos.push(url);
-      curImg = img;
-      var pts = samplePhoto(img);
-      photoPoints = pts;
-      applyPhotoPoints(pts);
-      toast('照片已载入 · 点「切换图片」或按 X');
-    };
-    img.src = url;
+    var list = Array.prototype.slice.call(files).slice(0, 9);
+    if (photos.length + list.length > 9) toast('最多 9 张，先清空再传');
+    list = list.slice(0, Math.max(0, 9 - photos.length));
+    var pending = list.length;
+    if (!pending) { toast('已经有 9 张了，点「管理图片」里的重置'); photoInput.value = ''; return; }
+    photos.length = 0; cardIdx = 0;
+    list.forEach(function (f) {
+      var url = URL.createObjectURL(f);
+      var img = new Image();
+      img.onload = function () {
+        photos.push({
+          img: img, url: url,
+          thumb: makeThumb(img, 44, true),
+          big: makeThumb(img, 720, false)
+        });
+        if (--pending === 0) {
+          photoPoints = samplePhoto(photos[0].img);
+          applyPhotoPoints(photoPoints);
+          S.rotX = 0;
+          setMode('photo', true);
+          toast('已载入 ' + photos.length + ' 张 · 每 5 秒自动换，点「切换图片」也可');
+        }
+      };
+      img.onerror = function () { if (--pending === 0) toast('图片读取失败，换一张试试'); };
+      img.src = url;
+    });
     photoInput.value = '';
   });
 
@@ -1098,7 +1160,7 @@
   });
 
   document.getElementById('resetAll').addEventListener('click', function () {
-    photos = []; photoPoints = null;
+    photos = []; photoPoints = null; cardIdx = 0; cardDip = 0; cardTimer = 0;
     musicEl.pause(); musicEl.removeAttribute('src'); musicReady = false;
     musicBtn.classList.remove('on'); musicBtn.textContent = '♪ 上传音乐';
     greet = 'Happy Every Day'; greetInput.value = greet;
