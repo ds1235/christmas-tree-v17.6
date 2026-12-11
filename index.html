@@ -94,6 +94,7 @@
   @keyframes gsPulse{0%,100%{box-shadow:0 0 0 0 rgba(216,178,92,.3)}50%{box-shadow:0 0 0 7px rgba(216,178,92,0)}}
   .ver{position:absolute;left:8px;bottom:6px;font-size:9px;letter-spacing:.08em;
     color:rgba(226,240,229,.24);z-index:2;pointer-events:none}
+  .pclose{display:none}
   .panelfoot{margin-top:12px;padding-top:8px;border-top:1px solid rgba(255,255,255,.06);
     font-size:9.5px;color:rgba(200,220,210,.3);text-align:center;letter-spacing:.06em}
 
@@ -111,15 +112,21 @@
   .menubtn{display:none;position:fixed;left:12px;top:12px;z-index:9}
 
   @media (max-width:760px){
-    .panel{width:176px;transform:translateX(-118%);z-index:12}
+    .panel{width:176px;transform:translateX(-118%);z-index:12;
+      top:58px;bottom:calc(10px + env(safe-area-inset-bottom))}
     .panel.open{transform:none}
-    .menubtn{display:flex}
+    .menubtn{display:flex;z-index:14}
     body.hideui .menubtn{display:none}
     .topright .btn{font-size:10px;padding:0 8px;height:24px}
     .side{right:10px;top:38%}
     .side .btn{width:30px;height:34px}
     .gesture{width:140px;height:92px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom))}
     .toast{bottom:auto;top:58px;font-size:11px;padding:7px 13px}
+    .pclose{display:flex;position:absolute;right:8px;top:8px;width:26px;height:26px;
+      align-items:center;justify-content:center;border-radius:7px;cursor:pointer;
+      background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+      color:#e6efe4;font-size:12px;font-family:inherit}
+    .panel h2{padding-right:26px}
     .gesture .btn{height:28px;font-size:10.5px;padding:0 10px}
   }
 </style>
@@ -131,11 +138,12 @@
 <button class="btn menubtn" id="menuBtn" type="button">☰ 控制</button>
 
 <aside class="panel" id="panel">
+  <button class="pclose" id="panelClose" type="button" aria-label="收起面板">✕</button>
   <h2>场景定制</h2>
 
   <section>
     <label>祝福语</label>
-    <input type="text" id="greet" value="Merry Christmas" maxlength="28">
+    <input type="text" id="greet" value="Happy Every Day" maxlength="28">
     <label>字体风格</label>
     <select id="fontStyle">
       <option value="brush">书法碑帖</option>
@@ -205,7 +213,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v18.0</div>
+  <div class="panelfoot">粒子圣诞树 v18.1</div>
 </aside>
 
 <div class="topright">
@@ -222,7 +230,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v18.0</span>
+  <span class="ver">v18.1</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -558,7 +566,7 @@
   }
 
   /* ================= 文案 ================= */
-  var greet = 'Merry Christmas';
+  var greet = 'Happy Every Day';
   var textColor = '#f5d98f';
   var textScale = 1;
   var fontStyle = 'brush';
@@ -1006,7 +1014,7 @@
     photos = []; photoPoints = null;
     musicEl.pause(); musicEl.removeAttribute('src'); musicReady = false;
     musicBtn.classList.remove('on'); musicBtn.textContent = '♪ 上传音乐';
-    greet = 'Merry Christmas'; greetInput.value = greet;
+    greet = 'Happy Every Day'; greetInput.value = greet;
     density = 1; denEl.value = 100; document.getElementById('denVal').textContent = '100%';
     dustLevel = 0.6; dustEl.value = 60; document.getElementById('dustVal').textContent = '60%';
     spinSpeed = 0.3; spinEl.value = 30; document.getElementById('spinVal').textContent = '30';
@@ -1019,6 +1027,7 @@
   /* ================= 界面开关 ================= */
   var hideBtn = document.getElementById('hideBtn');
   hideBtn.addEventListener('click', function () {
+    setPanelOpen(false);
     document.body.classList.add('hideui');
     toast('界面已隐藏 · 点左上角恢复');
   });
@@ -1035,9 +1044,21 @@
   });
 
   var panel = document.getElementById('panel');
-  document.getElementById('menuBtn').addEventListener('click', function () {
-    panel.classList.toggle('open');
+  var menuBtn = document.getElementById('menuBtn');
+  function setPanelOpen(open) {
+    panel.classList.toggle('open', open);
+    menuBtn.textContent = open ? '✕ 收起' : '☰ 控制';
+  }
+  menuBtn.addEventListener('click', function () {
+    setPanelOpen(!panel.classList.contains('open'));
   });
+  document.getElementById('panelClose').addEventListener('click', function () {
+    setPanelOpen(false);
+  });
+  // 点画面空白处也收起
+  cv.addEventListener('pointerdown', function () {
+    if (panel.classList.contains('open')) setPanelOpen(false);
+  }, true);
 
   /* ================= 摄像头手势 ================= */
   var camState = { on: false, stream: null, prev: null, gray: null, cvs: null, ctx: null, last: 0 };
