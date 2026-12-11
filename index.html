@@ -216,15 +216,18 @@
     </div>
     <h3 style="margin-top:14px">我的配置</h3>
     <div class="grid2">
+      <button class="btn" id="shareLink" type="button" style="grid-column:span 2">🔗 复制分享链接</button>
+      <button class="btn" id="saveAsHtml" type="button">⬇ 存成网页</button>
       <button class="btn" id="saveCfg" type="button">💾 保存</button>
       <button class="btn" id="applyCfg" type="button">↺ 载入</button>
-      <button class="btn" id="exportCfg" type="button">⬇ 导出</button>
-      <button class="btn" id="importCfg" type="button">⬆ 导入</button>
+      <button class="btn" id="exportCfg" type="button">⬇ 配置</button>
+      <button class="btn" id="importCfg" type="button">⬆ 配置</button>
     </div>
+    <input type="text" id="shareUrl" readonly style="display:none;margin-top:8px;font-size:11px">
     <div class="panelfoot" id="cfgState" style="padding:8px 0 0;opacity:.7">保存后下次打开自动恢复（祝福语/字体/颜色/音量/密度/转速/配色）</div>
   </section>
   <input type="file" id="cfgFile" accept="application/json,.json" hidden>
-  <div class="panelfoot">粒子圣诞树 v20.2</div>
+  <div class="panelfoot">粒子圣诞树 v20.3</div>
 </aside>
 
 <div class="topright">
@@ -241,7 +244,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v20.2</span>
+  <span class="ver">v20.3</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -251,6 +254,7 @@
 <input type="file" id="musicInput" accept="audio/*" hidden>
 <audio id="musicEl" loop preload="auto"></audio>
 
+<script>window.__CFG_SHARE__ = null;</script>
 <script>
 (function () {
   'use strict';
@@ -1211,6 +1215,59 @@
     return true;
   }
 
+  function cfgToParam() {
+    try {
+      var json = JSON.stringify(collectConfig());
+      return btoa(unescape(encodeURIComponent(json))).replace(/=+$/, '');
+    } catch (e) { return ''; }
+  }
+  function paramToCfg(str) {
+    try {
+      var json = decodeURIComponent(escape(atob(str)));
+      return JSON.parse(json);
+    } catch (e) { return null; }
+  }
+
+  function buildShareUrl() {
+    var base = location.origin + location.pathname;
+    return base + '?s=' + cfgToParam();
+  }
+
+  document.getElementById('shareLink').addEventListener('click', function () {
+    var url = buildShareUrl();
+    var box = document.getElementById('shareUrl');
+    box.style.display = 'block';
+    box.value = url;
+    box.select();
+    var ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () {}, function () {});
+        ok = true;
+      }
+    } catch (e) {}
+    if (!ok) { try { document.execCommand('copy'); ok = true; } catch (e) {} }
+    toast(ok ? '链接已复制 · 发给对方点开即可' : '链接已生成，长按上面那行复制');
+  });
+
+  document.getElementById('saveAsHtml').addEventListener('click', function () {
+    toast('正在生成网页文件…');
+    fetch(location.href.split('#')[0].split('?')[0] + '?t=' + Date.now())
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        var cfg = JSON.stringify(collectConfig());
+        var out = html.replace('window.__CFG_SHARE__ = null;', 'window.__CFG_SHARE__ = ' + cfg + ';');
+        var blob = new Blob([out], { type: 'text/html;charset=utf-8' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = '我的圣诞树.html';
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+        toast('已生成 我的圣诞树.html · 发给别人点开就能看');
+      })
+      .catch(function () { toast('生成失败，请检查网络'); });
+  });
+
   function cfgText(t) {
     var el = document.getElementById('cfgState');
     if (el) el.textContent = t;
@@ -1259,8 +1316,19 @@
     this.value = '';
   });
 
-  // 启动时若有保存过的配置自动套用（放到本轮脚本执行完之后，避免控件变量还没就绪）
+  // 启动时：分享链接里的配置优先，其次用本机保存的
   setTimeout(function () {
+    var fromShare = null;
+    try {
+      var sp = new URLSearchParams(location.search).get('s');
+      if (sp) fromShare = paramToCfg(sp);
+    } catch (e) {}
+    if (!fromShare && window.__CFG_SHARE__) fromShare = window.__CFG_SHARE__;
+    if (fromShare) {
+      applyConfig(fromShare, true);
+      cfgText('已套用分享的配置 · 可点「💾 保存」存到本机');
+      return;
+    }
     var raw = null;
     try { raw = localStorage.getItem(CFG_KEY); } catch (e) {}
     if (!raw) return;
