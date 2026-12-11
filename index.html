@@ -197,8 +197,6 @@
       <div><b>✋ 张开手掌</b>照片撒开成满天星</div>
       <div><b>✊ 握拳</b>聚合成树</div>
       <div><b>🤏 拇指食指捏合</b>摘一张照片 / 放回</div>
-      <div><b>☝️ 食指朝上</b>换下一张照片</div>
-      <div><b>👇 拇指向下</b>换上一张照片</div>
       <div><b>✌️ 比 V</b>换一套配色</div>
       <div><b>👍 点赞</b>开 / 关音乐</div>
       <div><b>🤟 比心</b>重播开场爆炸</div>
@@ -217,7 +215,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v20.0</div>
+  <div class="panelfoot">粒子圣诞树 v20.1</div>
 </aside>
 
 <div class="topright">
@@ -234,7 +232,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v20.0</span>
+  <span class="ver">v20.1</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -1134,6 +1132,8 @@
   }, { passive: false });
 
   function sparkBurst(x, y) {
+    var pitch = Math.round((1 - clamp(y / H, 0, 1)) * (SCALE.length - 1));
+    playNote(pitch + (Math.random() < 0.3 ? 1 : 0));
     for (var i = 0; i < 22; i++) {
       var a = Math.random() * TAU, sp = rand(30, 220);
       sparks.push({
@@ -1142,6 +1142,38 @@
         color: ['rgba(255,214,130,1)', 'rgba(255,246,214,1)', 'rgba(255,170,90,1)'][(Math.random() * 3) | 0]
       });
     }
+  }
+
+  /* ================= 点击音符 ================= */
+  var AC = null, bellOn = true;
+  var SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+  function ensureAudio() {
+    if (!AC) {
+      try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; }
+    }
+    if (AC && AC.state === 'suspended') { try { AC.resume(); } catch (e) {} }
+  }
+  function playNote(idx) {
+    if (!bellOn) return;
+    ensureAudio();
+    if (!AC) return;
+    var f = SCALE[clamp(idx | 0, 0, SCALE.length - 1)];
+    var t0 = AC.currentTime;
+    var master = AC.createGain();
+    master.gain.setValueAtTime(0.0001, t0);
+    master.gain.exponentialRampToValueAtTime(0.16, t0 + 0.012);
+    master.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.15);
+    master.connect(AC.destination);
+
+    [1, 2.005, 2.99].forEach(function (mul, k) {
+      var o = AC.createOscillator();
+      var g = AC.createGain();
+      o.type = k === 0 ? 'sine' : 'triangle';
+      o.frequency.value = f * mul;
+      g.gain.value = [1, 0.26, 0.1][k];
+      o.connect(g); g.connect(master);
+      o.start(t0); o.stop(t0 + 1.2);
+    });
   }
 
   /* ================= 提示 ================= */
@@ -1228,7 +1260,7 @@
   document.getElementById('uploadPhoto').addEventListener('click', openPhotoPicker);
   document.getElementById('managePhoto').addEventListener('click', function () {
     if (!photos.length) { toast('还没有照片，先上传一张'); openPhotoPicker(); return; }
-    toast('已载入 ' + photos.length + ' 张，食指朝上换下一张');
+    toast('已载入 ' + photos.length + ' 张，点「切换图片」换下一张');
     setMode('photo');
   });
   document.getElementById('uploadMusic').addEventListener('click', function () { musicInput.click(); });
@@ -1394,8 +1426,6 @@
     Closed_Fist: { label: '握拳',     act: 'tree',  tip: '聚合成树' },
     Victory:     { label: '比 V',     act: 'theme', tip: '换一套配色' },
     Pinch:       { label: '捏合',     act: 'pick',  tip: '摘一张照片 / 放回' },
-    Pointing_Up: { label: '食指朝上', act: 'next',  tip: '换下一张照片' },
-    Thumb_Down:  { label: '拇指向下', act: 'prev',  tip: '换上一张照片' },
     Thumb_Up:    { label: '点赞',     act: 'music', tip: '开 / 关音乐' },
     ILoveYou:    { label: '比心',     act: 'intro', tip: '重播开场爆炸' }
   };
@@ -1412,14 +1442,6 @@
     }
     else if (g.act === 'music') toggleMusic();
     else if (g.act === 'pick') { pickToggle(); }
-    else if (g.act === 'next') {
-      if (mode !== 'photo') setMode('photo'); else nextPhoto();
-      gTip.textContent = '换下一张 · 第 ' + (cardIdx + 1) + ' / ' + photos.length + ' 张';
-    }
-    else if (g.act === 'prev') {
-      if (mode !== 'photo') setMode('photo'); else prevPhoto();
-      gTip.textContent = '换上一张 · 第 ' + (cardIdx + 1) + ' / ' + photos.length + ' 张';
-    }
     else if (g.act === 'intro') { replayIntro(); }
     gTip.textContent = g.label + ' · ' + g.tip;
     return true;
@@ -1561,7 +1583,7 @@
     if (idx && mid && !ring && !pink) return 'Victory';
     if (idx && !mid && !ring && !pink) return 'Pointing_Up';
     if (n >= 4) return 'Open_Palm';
-    if (n === 0 && thumb) return null;   // 点赞 / 拇指向下：交给模型分类
+    if (n === 0 && thumb) return null;   // 竖拇指：交给模型分类
     if (n === 0) return 'Closed_Fist';
     if (n >= 3 && !(idx && mid)) return 'Open_Palm';
     return null;
@@ -1588,7 +1610,7 @@
         var rawY = clamp(lm[9].y - MP.hand.y, -0.16, 0.16);
         MP.vx = MP.vx * 0.55 + rawX * 0.45;   // 低通，去掉抖动
         MP.vy = MP.vy * 0.55 + rawY * 0.45;
-        S.handVY = clamp(MP.vx * 34, -3.4, 3.4);   // rad/s
+        S.handVY = clamp(-MP.vx * 34, -3.4, 3.4);   // rad/s（方向与手的移动一致）
         S.handVX = clamp(-MP.vy * 22, -1.8, 1.8);
       }
       // 记住这一帧的手掌位置，供下一帧算位移
