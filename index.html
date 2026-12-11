@@ -216,7 +216,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v19.0</div>
+  <div class="panelfoot">粒子圣诞树 v19.1</div>
 </aside>
 
 <div class="topright">
@@ -233,7 +233,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v19.0</span>
+  <span class="ver">v19.1</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -336,6 +336,21 @@
   var photoPoints = null, photos = [], curImg = null, photoK = 0;
   var cardIdx = 0, cardDip = 0, cardTimer = 0, CARD_EVERY = 4.0, photoOpened = false;
 
+  function makeCard(img, h) {
+    var w = Math.round(h * 0.86);
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    var g = c.getContext('2d');
+    g.fillStyle = '#fffdf7';
+    g.fillRect(0, 0, w, h);
+    var b = Math.max(1, Math.round(w * 0.055));
+    var iw = w - b * 2, ih = h - b * 2 - Math.round(h * 0.16);
+    var side = Math.min(img.width, img.height);
+    var sx = (img.width - side) / 2, sy = (img.height - side) / 2;
+    g.drawImage(img, sx, sy, side, side, b, b, iw, ih);
+    return c;
+  }
+
   function makeThumb(img, size, cover) {
     var w = size, h = size;
     if (!cover) {
@@ -431,8 +446,15 @@
         var p = P[i];
         var base = pickColor();
         p.tr = base[0]; p.tg = base[1]; p.tb = base[2];
-        p.tsize = p.size;
-        p.shape = Math.random() < 0.34 ? 1 : 0;
+        if (photos.length) {
+          p.tsize = rand(11, 24);
+          p.shape = 3;
+          p.card = photos[(Math.random() * photos.length) | 0].card;
+          p.trot = rand(-0.35, 0.35);
+        } else {
+          p.tsize = p.size;
+          p.shape = Math.random() < 0.34 ? 1 : 0;
+        }
       }
     }
     if (m === 'photo' && photoPoints) {
@@ -592,7 +614,7 @@
         if (cardTimer > CARD_EVERY) { cardTimer = 0; nextPhoto(); }
       } else { cardTimer = 0; }
 
-      var k = 1 - Math.exp(-dt * (mode === 'burst' ? 3.2 : 4.6));
+      var k = 1 - Math.exp(-dt * (mode === 'burst' ? 3.2 : (mode === 'photo' ? 4.6 : 11)));
       for (var i = 0; i < P.length; i++) {
         var p = P[i];
         var tx, ty2, tz;
@@ -701,6 +723,7 @@
     cosX = Math.cos(S.rotX); sinX = Math.sin(S.rotX);
 
     var count = Math.max(60, Math.round(P.length * density));
+    if (photos.length && mode === 'tree') count = Math.min(count, MOBILE ? 760 : 820);
     var list = [];
     for (var i = 0; i < count; i++) {
       var q = project(P[i]);
@@ -742,7 +765,14 @@
         ctx.restore();
       }
 
-      if (p.shape === 2) {
+      if (p.shape === 3 && p.card) {
+        var ch2 = s * 1.5, cw2 = ch2 * 0.86;
+        ctx.save();
+        ctx.translate(it.sx, it.sy);
+        ctx.rotate(p.trot || 0);
+        ctx.drawImage(p.card, -cw2 / 2, -ch2 / 2, cw2, ch2);
+        ctx.restore();
+      } else if (p.shape === 2) {
         ctx.save();
         ctx.translate(it.sx, it.sy);
         ctx.rotate(p.trot || 0);
@@ -921,6 +951,21 @@
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(0, 0, R0, 0, TAU); ctx.fill();
 
+    var rr2 = 0;
+    var showTop;
+    if (photos.length && photos[0].thumb) showTop = photos[cardIdx % photos.length].thumb;
+    else showTop = null;
+    if (0) {
+      var rr2 = 30 * k * pulse;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(0, 0, rr2, 0, TAU); ctx.clip();
+      ctx.drawImage(photos[cardIdx % photos.length].thumb, -rr2, -rr2, rr2 * 2, rr2 * 2);
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(255,236,180,0.9)';
+      ctx.lineWidth = Math.max(1.5, 2.5 * k);
+      ctx.beginPath(); ctx.arc(0, 0, rr2, 0, TAU); ctx.stroke();
+    }
+
     var w = 5 * k, h = 78 * pulse * k;
     ctx.fillStyle = 'rgba(255,242,208,0.7)';
     ctx.beginPath();
@@ -930,6 +975,18 @@
     ctx.beginPath();
     ctx.moveTo(-h2, 0); ctx.quadraticCurveTo(0, w2, h2, 0); ctx.quadraticCurveTo(0, -w2, -h2, 0);
     ctx.fill();
+
+    if (showTop) {
+      var rr3 = 23 * k * pulse;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.save();
+      ctx.beginPath(); ctx.arc(0, 0, rr3, 0, TAU); ctx.clip();
+      ctx.drawImage(showTop, -rr3, -rr3, rr3 * 2, rr3 * 2);
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(255,240,200,0.95)';
+      ctx.lineWidth = Math.max(1.4, 2.2 * k);
+      ctx.beginPath(); ctx.arc(0, 0, rr3, 0, TAU); ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -1126,6 +1183,7 @@
         photos.push({
           img: img, url: url,
           thumb: makeThumb(img, 44, true),
+          card: makeCard(img, 64),
           big: makeThumb(img, 720, false)
         });
         if (--pending === 0) {
