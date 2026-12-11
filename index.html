@@ -217,7 +217,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v19.9</div>
+  <div class="panelfoot">粒子圣诞树 v20.0</div>
 </aside>
 
 <div class="topright">
@@ -234,7 +234,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v19.9</span>
+  <span class="ver">v20.0</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -535,7 +535,10 @@
   function setMode(m, silent) {
     if (m === 'photo' && !photos.length) { toast('先上传一张照片，再切换'); return; }
     if (m === 'photo' && mode === 'photo') {
-      if (!silent) toast('已经散开了 · 捏合可以摘一张照片');
+      floaters.length = 0;
+      pickedCard = null;
+      buildFloaters();
+      if (!silent) toast('再炸一次 · 捏合可以摘一张照片');
       return;
     }
     mode = m;
@@ -683,12 +686,7 @@
       updateIntro(dt);
     } else {
       if (!camState.on) { S.handVY = 0; S.handVX = 0; }
-      if (mode === 'photo' && !S.drag) {
-        var ty = Math.atan2(Math.sin(-S.rotY), Math.cos(-S.rotY));
-        S.rotY += ty * Math.min(1, dt * 3.2);
-        S.rotX += (0 - S.rotX) * Math.min(1, dt * 3.2);
-        S.velY = 0;
-      } else if (!S.drag) {
+      if (!S.drag) {
         S.rotY += (spinSpeed * 0.55 + S.velY + S.handVY) * dt;
         S.rotX = clamp(S.rotX + S.handVX * dt, -0.6, 0.45);
         S.velY *= Math.pow(0.02, dt);
@@ -1427,6 +1425,7 @@
     return true;
   }
   window.__doGesture = doGesture;
+  window.__S = S;
   window.__classify = classifyHand;
 
   var MP = { ready: false, loading: false, rec: null, lastRun: 0, cand: '', candAt: 0, firedAt: 0, firedName: '', lastSeen: 0, hand: null, vx: 0, vy: 0 };
