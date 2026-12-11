@@ -217,7 +217,7 @@
       <button class="btn" id="replayIntro" type="button" style="grid-column:span 2">✦ 重播开场动画</button>
     </div>
   </section>
-  <div class="panelfoot">粒子圣诞树 v19.7</div>
+  <div class="panelfoot">粒子圣诞树 v19.8</div>
 </aside>
 
 <div class="topright">
@@ -234,7 +234,7 @@
 <div class="gesture" id="gestureBox">
   <video id="cam" playsinline muted autoplay></video>
   <span class="tip" id="gestureTip">摄像头未开启 · 点这里</span>
-  <span class="ver">v19.7</span>
+  <span class="ver">v19.8</span>
   <button class="btn" id="gestureBtn" type="button">启用手势</button>
 </div>
 
@@ -590,7 +590,7 @@
   }
 
   /* ================= 相机 ================= */
-  var S = { rotY: 0.6, rotX: -0.1, zoom: 1, zoomTarget: 1, velY: 0, drag: false, moved: false, px: 0, py: 0 };
+  var S = { rotY: 0.6, rotX: -0.1, zoom: 1, zoomTarget: 1, velY: 0, handVY: 0, handVX: 0, drag: false, moved: false, px: 0, py: 0 };
   var cosY = 1, sinY = 0, cosX = 1, sinX = 0;
   var CAM = 1250, FOV = 1100;
 
@@ -688,8 +688,13 @@
         S.rotX += (0 - S.rotX) * Math.min(1, dt * 3.2);
         S.velY = 0;
       } else if (!S.drag) {
-        S.rotY += (spinSpeed * 0.55 + S.velY) * dt;
+        S.rotY += (spinSpeed * 0.55 + S.velY + S.handVY) * dt;
+        S.rotX = clamp(S.rotX + S.handVX * dt, -0.6, 0.45);
         S.velY *= Math.pow(0.02, dt);
+        S.handVY *= Math.pow(0.08, dt);
+        S.handVX *= Math.pow(0.08, dt);
+        if (Math.abs(S.handVY) < 0.01) S.handVY = 0;
+        if (Math.abs(S.handVX) < 0.01) S.handVX = 0;
         if (Math.abs(S.velY) < 0.01) S.velY = 0;
       }
       S.zoom += (S.zoomTarget - S.zoom) * Math.min(1, dt * 8);
@@ -1423,7 +1428,7 @@
   window.__doGesture = doGesture;
   window.__classify = classifyHand;
 
-  var MP = { ready: false, loading: false, rec: null, lastRun: 0, cand: '', candAt: 0, firedAt: 0, firedName: '', lastSeen: 0, hand: null };
+  var MP = { ready: false, loading: false, rec: null, lastRun: 0, cand: '', candAt: 0, firedAt: 0, firedName: '', lastSeen: 0, hand: null, vx: 0, vy: 0 };
   window.__MP = MP;
   window.__ensureModel = function () { return ensureModel(); };
 
@@ -1567,7 +1572,7 @@
     requestAnimationFrame(gestureLoop);
     var video = document.getElementById('cam');
     if (!video.videoWidth) return;
-    if (ts - MP.lastRun < 70) return;
+    if (ts - MP.lastRun < 45) return;
     MP.lastRun = ts;
 
     if (!MP.ready) return;
@@ -1579,12 +1584,17 @@
     if (lm && lm[9]) {
       var hx = 1 - lm[9].x;
       if (MP.hand) {
-        S.rotY += (hx - MP.hand.x) * 2.4;
-        S.rotX = clamp(S.rotX - (lm[9].y - MP.hand.y) * 1.4, -0.6, 0.45);
+        var rawX = clamp(hx - MP.hand.x, -0.16, 0.16);
+        var rawY = clamp(lm[9].y - MP.hand.y, -0.16, 0.16);
+        MP.vx = MP.vx * 0.55 + rawX * 0.45;   // 低通，去掉抖动
+        MP.vy = MP.vy * 0.55 + rawY * 0.45;
+        S.handVY = clamp(MP.vx * 34, -3.4, 3.4);   // rad/s
+        S.handVX = clamp(-MP.vy * 22, -1.8, 1.8);
       }
-      MP.hand = { x: hx, y: lm[9].y };
     } else {
       MP.hand = null;
+      MP.vx = 0; MP.vy = 0;
+      S.handVY = 0; S.handVX = 0;
     }
 
     var name = lm ? classifyHand(lm) : null;
